@@ -1,3 +1,4 @@
+
 export interface PlayerContext {
   position?: {
     x: number;
@@ -42,7 +43,8 @@ export interface StoredWorldContext {
   expiresAt: number;
 }
 
-const CONTEXT_TTL_MS = 2 * 60 * 60 * 1000;
+export const CONTEXT_TTL_MS = 60 * 1000;
+export const MAX_CONTEXT_BYTES = 8 * 1024;
 
 export class ContextService {
   private readonly contexts = new Map<string, StoredWorldContext>();
@@ -57,14 +59,17 @@ export class ContextService {
     }
   }
 
-  set(sessionId: string, context: WorldContext): StoredWorldContext {
+  set(
+    sessionId: string,
+    context: WorldContext,
+  ): StoredWorldContext {
     this.cleanupExpired();
 
     const now = Date.now();
 
     const stored: StoredWorldContext = {
       sessionId,
-      context,
+      context: structuredClone(context),
       receivedAt: now,
       expiresAt: now + CONTEXT_TTL_MS,
     };

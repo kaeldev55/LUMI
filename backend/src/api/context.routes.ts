@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import type { Request, Response } from "express";
 
@@ -29,6 +30,20 @@ function isValidPosition(value: unknown): boolean {
     isFiniteNumber(value.y) &&
     isFiniteNumber(value.z)
   );
+}
+
+function getSessionId(req: Request): string | null {
+  const value = req.params.sessionId;
+
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 128
+  ) {
+    return null;
+  }
+
+  return value;
 }
 
 function validateWorldContext(value: unknown): value is WorldContext {
@@ -240,6 +255,7 @@ router.post("/", (req: Request, res: Response) => {
 
 router.get("/:sessionId", (req: Request, res: Response) => {
   const clientId = getClientId(req);
+  const sessionId = getSessionId(req);
 
   if (!clientId) {
     res.status(400).json({
@@ -252,7 +268,17 @@ router.get("/:sessionId", (req: Request, res: Response) => {
     return;
   }
 
-  const sessionId = req.params.sessionId;
+  if (!sessionId) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_SESSION_ID",
+        message: "A valid session ID is required.",
+      },
+    });
+    return;
+  }
+
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
@@ -287,6 +313,7 @@ router.get("/:sessionId", (req: Request, res: Response) => {
 
 router.delete("/:sessionId", (req: Request, res: Response) => {
   const clientId = getClientId(req);
+  const sessionId = getSessionId(req);
 
   if (!clientId) {
     res.status(400).json({
@@ -299,7 +326,17 @@ router.delete("/:sessionId", (req: Request, res: Response) => {
     return;
   }
 
-  const sessionId = req.params.sessionId;
+  if (!sessionId) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_SESSION_ID",
+        message: "A valid session ID is required.",
+      },
+    });
+    return;
+  }
+
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {

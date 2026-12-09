@@ -1,12 +1,19 @@
 
 import { Router } from "express";
-import type { Request, Response } from "express";
+import type { Request } from "express";
 
+import { rateLimitMiddleware } from "../security/rate-limit.middleware.js";
 import { sessionService } from "../services/session.service.js";
+
 import {
   contextService,
   type WorldContext,
 } from "../services/context.service.js";
+
+import {
+  sendError,
+  sendSuccess,
+} from "./response.js";
 
 const router = Router();
 
@@ -30,6 +37,20 @@ function isValidPosition(value: unknown): boolean {
     isFiniteNumber(value.y) &&
     isFiniteNumber(value.z)
   );
+}
+
+function getClientId(req: Request): string | null {
+  const value = req.header("x-lumi-client-id");
+
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 128
+  ) {
+    return null;
+  }
+
+  return value;
 }
 
 function getSessionId(req: Request): string | null {
@@ -172,33 +193,13 @@ function validateWorldContext(value: unknown): value is WorldContext {
   return true;
 }
 
-function getClientId(req: Request): string | null {
-  const value = req.header("x-lumi-client-id");
-
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > 128
-  ) {
-    return null;
-  }
-
-  return value;
-}
-
-router.post("/", (req: Request, res: Response) => {
+router.post("/", rateLimitMiddleware, (req, res) => {
   const clientId = getClientId(req);
   const sessionId = req.body?.sessionId;
   const context = req.body?.context;
 
   if (!clientId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
@@ -207,155 +208,91 @@ router.post("/", (req: Request, res: Response) => {
     sessionId.length === 0 ||
     sessionId.length > 128
   ) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_SESSION_ID",
-        message: "A valid session ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   if (!validateWorldContext(context)) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_WORLD_CONTEXT",
-        message: "The provided world context is invalid.",
-      },
-    });
+    sendError(res, 400, "INVALID_WORLD_CONTEXT", "The provided world context is invalid.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "SESSION_NOT_FOUND",
-        message: "Session does not exist or has expired.",
-      },
-    });
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   const stored = contextService.set(sessionId, context);
 
-  res.status(200).json({
-    success: true,
-    data: {
-      sessionId,
-      receivedAt: stored.receivedAt,
-      expiresAt: stored.expiresAt,
-    },
+  sendSuccess(res, 200, {
+    sessionId,
+    receivedAt: stored.receivedAt,
+    expiresAt: stored.expiresAt,
   });
 });
 
-router.get("/:sessionId", (req: Request, res: Response) => {
+router.get("/:sessionId", rateLimitMiddleware, (req, res) => {
   const clientId = getClientId(req);
   const sessionId = getSessionId(req);
 
   if (!clientId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
   if (!sessionId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_SESSION_ID",
-        message: "A valid session ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "SESSION_NOT_FOUND",
-        message: "Session does not exist or has expired.",
-      },
-    });
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   const stored = contextService.get(sessionId);
 
   if (!stored) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "CONTEXT_NOT_FOUND",
-        message: "No world context is available for this session.",
-      },
-    });
+    sendError(res, 404, "CONTEXT_NOT_FOUND", "No world context is available for this session.");
     return;
   }
 
-  res.status(200).json({
-    success: true,
-    data: stored,
-  });
+  sendSuccess(res, 200, stored);
 });
 
-router.delete("/:sessionId", (req: Request, res: Response) => {
+router.delete("/:sessionId", rateLimitMiddleware, (req, res) => {
   const clientId = getClientId(req);
   const sessionId = getSessionId(req);
 
   if (!clientId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
   if (!sessionId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_SESSION_ID",
-        message: "A valid session ID is required.",
-      },
-    });
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "SESSION_NOT_FOUND",
-        message: "Session does not exist or has expired.",
-      },
-    });
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   contextService.delete(sessionId);
 
-  res.status(200).json({
-    success: true,
+  sendSuccess(res, 200, {
+    sessionId,
+    deleted: true,
     message: "World context deleted successfully.",
   });
 });
 
 export default router;
+      

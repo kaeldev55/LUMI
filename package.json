@@ -1,0 +1,18 @@
+
+{
+  "name": "lumi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LUMI - Your Intelligent Companion Inside Minecraft.",
+  "workspaces": [
+    "backend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace=@lumi/backend",
+    "build": "npm run build --workspace=@lumi/backend",
+    "typecheck": "npm run typecheck --workspace=@lumi/backend"
+  }
+}

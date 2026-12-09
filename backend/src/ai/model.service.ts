@@ -1,4 +1,3 @@
-
 import {
   OpenAICompatibleProvider,
   type AIProvider,
@@ -6,6 +5,8 @@ import {
 } from "./provider.adapter.js";
 
 import { buildChatMessages } from "./prompt.builder.js";
+
+import type { WorldContext } from "../services/context.service.js";
 
 let providerInstance: AIProvider | null = null;
 let initializationAttempted = false;
@@ -77,6 +78,7 @@ export function getAIProvider(): AIProvider | null {
 
 export async function generateAIResponse(
   history: AIMessage[],
+  worldContext?: WorldContext | null,
 ) {
   const provider = getAIProvider();
 
@@ -84,7 +86,10 @@ export async function generateAIResponse(
     throw new Error("AI_PROVIDER_NOT_CONFIGURED");
   }
 
-  const messages = buildChatMessages(history);
+  const messages = buildChatMessages(
+    history,
+    worldContext,
+  );
 
   return provider.generateResponse({
     messages,

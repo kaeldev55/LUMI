@@ -8,10 +8,13 @@ import type {
 
 import { rateLimitMiddleware } from "../security/rate-limit.middleware.js";
 import { quotaMiddleware } from "../security/quota.middleware.js";
+
 import {
   generateAIResponse,
   getAIProvider,
 } from "../ai/model.service.js";
+
+import { sessionService } from "../services/session.service.js";
 
 const router = Router();
 
@@ -21,6 +24,7 @@ function validateChatRequest(
   next: NextFunction,
 ): void {
   const message = req.body?.message;
+  const sessionId = req.body?.sessionId;
 
   if (
     typeof message !== "string" ||
@@ -47,25 +51,23 @@ function validateChatRequest(
     return;
   }
 
-  res.locals.lumiMessage = message.trim();
-  next();
-}
-
-function requireAIProvider(
-  _req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
-  if (!getAIProvider()) {
-    res.status(503).json({
+  if (
+    typeof sessionId !== "string" ||
+    sessionId.length === 0 ||
+    sessionId.length > 128
+  ) {
+    res.status(400).json({
       success: false,
       error: {
-        code: "AI_PROVIDER_NOT_CONFIGURED",
-        message: "The LUMI AI provider is not configured.",
+        code: "INVALID_SESSION_ID",
+        message: "A valid session ID is required.",
       },
     });
     return;
   }
+
+  res.locals.lumiMessage = message.trim();
+  res.locals.lumiSessionId = sessionId;
 
   next();
 }
@@ -73,18 +75,65 @@ function requireAIProvider(
 router.post(
   "/",
   validateChatRequest,
-  requireAIProvider,
   rateLimitMiddleware,
   quotaMiddleware,
   async (_req, res) => {
-    try {
-      const message = res.locals.lumiMessage as string;
+    const clientId = res.locals.lumiClientId as string;
+    const sessionId = res.locals.lumiSessionId as string;
+    const message = res.locals.lumiMessage as string;
 
-      const result = await generateAIResponse(message);
+    const session = sessionService.get(
+      sessionId,
+      clientId,
+    );
+
+    if (!session) {
+      res.status(404).json({
+        success: false,
+        error: {
+          code: "SESSION_NOT_FOUND",
+          message: "Session does not exist or has expired.",
+        },
+      });
+      return;
+    }
+
+    if (!getAIProvider()) {
+      res.status(503).json({
+        success: false,
+        error: {
+          code: "AI_PROVIDER_NOT_CONFIGURED",
+          message: "The LUMI AI provider is not configured.",
+        },
+      });
+      return;
+    }
+
+    const updatedHistory = [
+      ...session.messages,
+      {
+        role: "user" as const,
+        content: message,
+      },
+    ];
+
+    try {
+      const result = await generateAIResponse(updatedHistory);
+
+      sessionService.addMessage(sessionId, clientId, {
+        role: "user",
+        content: message,
+      });
+
+      sessionService.addMessage(sessionId, clientId, {
+        role: "assistant",
+        content: result.content,
+      });
 
       res.status(200).json({
         success: true,
         data: {
+          sessionId,
           message: result.content,
           model: result.model,
           provider: result.provider,

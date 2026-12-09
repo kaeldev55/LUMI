@@ -37,14 +37,25 @@ function initializeProvider(): AIProvider | null {
     );
   }
 
-  const parsedUrl = new URL(baseUrl);
+  let parsedUrl: URL;
+
+  try {
+    parsedUrl = new URL(baseUrl);
+  } catch {
+    throw new Error("Invalid LUMI_AI_BASE_URL.");
+  }
+
+  const isLocalhost =
+    parsedUrl.hostname === "localhost" ||
+    parsedUrl.hostname === "127.0.0.1";
 
   if (
     parsedUrl.protocol !== "https:" &&
-    parsedUrl.hostname !== "localhost" &&
-    parsedUrl.hostname !== "127.0.0.1"
+    !(parsedUrl.protocol === "http:" && isLocalhost)
   ) {
-    throw new Error("AI provider URL must use HTTPS.");
+    throw new Error(
+      "AI provider URL must use HTTPS, except localhost.",
+    );
   }
 
   return new OpenAICompatibleProvider({
@@ -73,8 +84,10 @@ export async function generateAIResponse(
     throw new Error("AI_PROVIDER_NOT_CONFIGURED");
   }
 
+  const messages = buildChatMessages(history);
+
   return provider.generateResponse({
-    messages: buildChatMessages(history),
+    messages,
     temperature: 0.7,
     maxTokens: 800,
   });

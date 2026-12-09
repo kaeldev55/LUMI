@@ -1,6 +1,5 @@
-
 import type { Request, Response, NextFunction } from "express";
-import { quotaService } from "../services/quota.service";
+import { quotaService } from "../services/quota.service.js";
 
 export function quotaMiddleware(
   req: Request,

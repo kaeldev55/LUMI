@@ -2,6 +2,7 @@
 import {
   OpenAICompatibleProvider,
   type AIProvider,
+  type AIMessage,
 } from "./provider.adapter.js";
 
 import { buildChatMessages } from "./prompt.builder.js";
@@ -26,12 +27,7 @@ function initializeProvider(): AIProvider | null {
     process.env.LUMI_AI_MODEL ?? ""
   ).trim();
 
-  if (
-    !providerName ||
-    !baseUrl ||
-    !apiKey ||
-    !model
-  ) {
+  if (!providerName || !baseUrl || !apiKey || !model) {
     return null;
   }
 
@@ -69,7 +65,7 @@ export function getAIProvider(): AIProvider | null {
 }
 
 export async function generateAIResponse(
-  userMessage: string,
+  history: AIMessage[],
 ) {
   const provider = getAIProvider();
 
@@ -78,7 +74,7 @@ export async function generateAIResponse(
   }
 
   return provider.generateResponse({
-    messages: buildChatMessages(userMessage),
+    messages: buildChatMessages(history),
     temperature: 0.7,
     maxTokens: 800,
   });

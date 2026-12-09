@@ -21,16 +21,13 @@ Important:
 `;
 
 export function buildChatMessages(
-  userMessage: string,
+  history: AIMessage[],
 ): AIMessage[] {
   return [
     {
       role: "system",
       content: SYSTEM_PROMPT.trim(),
     },
-    {
-      role: "user",
-      content: userMessage,
-    },
+    ...history,
   ];
 }

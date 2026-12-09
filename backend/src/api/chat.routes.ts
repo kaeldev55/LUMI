@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import type {
   Request,
@@ -15,6 +14,7 @@ import {
 } from "../ai/model.service.js";
 
 import { sessionService } from "../services/session.service.js";
+import { contextService } from "../services/context.service.js";
 
 const router = Router();
 
@@ -112,6 +112,9 @@ router.post(
         return;
       }
 
+      const storedContext = contextService.get(sessionId);
+      const worldContext = storedContext?.context ?? null;
+
       const updatedHistory = [
         ...session.messages,
         {
@@ -120,7 +123,10 @@ router.post(
         },
       ];
 
-      const result = await generateAIResponse(updatedHistory);
+      const result = await generateAIResponse(
+        updatedHistory,
+        worldContext,
+      );
 
       sessionService.addMessage(sessionId, clientId, {
         role: "user",
@@ -139,6 +145,8 @@ router.post(
           message: result.content,
           model: result.model,
           provider: result.provider,
+          worldContextAvailable: worldContext !== null,
+          worldContextReceivedAt: storedContext?.receivedAt ?? null,
         },
       });
     } catch (error) {

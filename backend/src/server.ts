@@ -3,6 +3,7 @@ import express from "express";
 
 import healthRoutes from "./api/health.routes.js";
 import chatRoutes from "./api/chat.routes.js";
+import sessionRoutes from "./api/session.routes.js";
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use(
 // API Routes
 app.use("/v1/health", healthRoutes);
 app.use("/v1/chat", chatRoutes);
+app.use("/v1/session", sessionRoutes);
 
 // Root Endpoint
 app.get("/", (_req, res) => {
@@ -48,5 +50,6 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`Port: ${PORT}`);
   console.log("Health: /v1/health");
   console.log("Chat: /v1/chat");
+  console.log("Session: /v1/session");
   console.log("--------------------------------");
 });

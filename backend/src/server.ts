@@ -1,0 +1,46 @@
+
+import express from "express";
+import healthRoutes from "./api/health.routes.js";
+
+const app = express();
+
+const PORT = Number(process.env.PORT) || 3000;
+
+app.disable("x-powered-by");
+
+app.use(express.json({
+  limit: "32kb"
+}));
+
+// API Routes
+app.use("/v1/health", healthRoutes);
+
+// Root Endpoint
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    name: "LUMI",
+    description: "Your Intelligent Companion Inside Minecraft.",
+    version: "0.1.0",
+    status: "running"
+  });
+});
+
+// 404 Handler
+app.use((_req, res) => {
+  res.status(404).json({
+    success: false,
+    error: "ROUTE_NOT_FOUND",
+    message: "The requested endpoint does not exist."
+  });
+});
+
+// Start Server
+app.listen(PORT, "0.0.0.0", () => {
+  console.log("--------------------------------");
+  console.log("       LUMI BACKEND");
+  console.log("--------------------------------");
+  console.log(`Status: ONLINE`);
+  console.log(`Port: ${PORT}`);
+  console.log(`Health: /v1/health`);
+  console.log("--------------------------------");
+});

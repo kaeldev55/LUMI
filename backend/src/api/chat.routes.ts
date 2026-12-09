@@ -1,423 +1,198 @@
 
 import { Router } from "express";
-import type { Request, Response } from "express";
-
-import { sessionService } from "../services/session.service.js";
+import type { Request, Response, NextFunction } from "express";
 
 import {
-  contextService,
-  MAX_CONTEXT_BYTES,
-  type WorldContext,
-} from "../services/context.service.js";
+  getAIProvider,
+  generateAIResponse,
+} from "../ai/model.service.js";
+
+import type { ChatSession } from "../services/session.service.js";
+import { sessionService } from "../services/session.service.js";
+
+import { contextService } from "../services/context.service.js";
 
 import { rateLimitMiddleware } from "../security/rate-limit.middleware.js";
+import { quotaMiddleware } from "../security/quota.middleware.js";
+
+import {
+  sendError,
+  sendSuccess,
+} from "./response.js";
 
 const router = Router();
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value)
-  );
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function isValidPosition(value: unknown): boolean {
-  if (!isObject(value)) return false;
-
-  return (
-    isFiniteNumber(value.x) &&
-    isFiniteNumber(value.y) &&
-    isFiniteNumber(value.z)
-  );
-}
-
-function getSessionId(req: Request): string | null {
-  const value = req.params.sessionId;
+function validateChatRequest(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const clientId = req.header("x-lumi-client-id");
+  const { sessionId, message } = req.body ?? {};
 
   if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > 128
+    typeof clientId !== "string" ||
+    clientId.length === 0 ||
+    clientId.length > 128
   ) {
-    return null;
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
+    return;
   }
-
-  return value;
-}
-
-function validateWorldContext(value: unknown): value is WorldContext {
-  if (!isObject(value)) return false;
-
-  const allowedKeys = [
-    "player",
-    "environment",
-    "nearbyEntities",
-    "activeNavigation",
-  ];
-
-  if (Object.keys(value).some((key) => !allowedKeys.includes(key))) {
-    return false;
-  }
-
-  if (value.player !== undefined) {
-    if (!isObject(value.player)) return false;
-
-    const player = value.player;
-
-    if (
-      Object.keys(player).some(
-        (key) => !["position", "dimension", "health", "hunger"].includes(key),
-      )
-    ) {
-      return false;
-    }
-
-    if (
-      player.position !== undefined &&
-      !isValidPosition(player.position)
-    ) {
-      return false;
-    }
-
-    if (
-      player.dimension !== undefined &&
-      (typeof player.dimension !== "string" ||
-        player.dimension.length > 64)
-    ) {
-      return false;
-    }
-
-    if (
-      player.health !== undefined &&
-      (!isFiniteNumber(player.health) ||
-        player.health < 0 ||
-        player.health > 1000)
-    ) {
-      return false;
-    }
-
-    if (
-      player.hunger !== undefined &&
-      (!isFiniteNumber(player.hunger) ||
-        player.hunger < 0 ||
-        player.hunger > 100)
-    ) {
-      return false;
-    }
-  }
-
-  if (value.environment !== undefined) {
-    if (!isObject(value.environment)) return false;
-
-    const environment = value.environment;
-
-    if (
-      Object.keys(environment).some(
-        (key) => !["biome", "weather", "time"].includes(key),
-      )
-    ) {
-      return false;
-    }
-
-    for (const key of ["biome", "weather"] as const) {
-      if (
-        environment[key] !== undefined &&
-        (typeof environment[key] !== "string" ||
-          environment[key].length > 100)
-      ) {
-        return false;
-      }
-    }
-
-    if (
-      environment.time !== undefined &&
-      (!isFiniteNumber(environment.time) ||
-        environment.time < 0 ||
-        environment.time > 24000)
-    ) {
-      return false;
-    }
-  }
-
-  if (value.nearbyEntities !== undefined) {
-    if (
-      !Array.isArray(value.nearbyEntities) ||
-      value.nearbyEntities.length > 20
-    ) {
-      return false;
-    }
-
-    for (const entity of value.nearbyEntities) {
-      if (!isObject(entity)) return false;
-
-      if (
-        Object.keys(entity).some(
-          (key) => !["typeId", "name", "distance"].includes(key),
-        )
-      ) {
-        return false;
-      }
-
-      if (
-        typeof entity.typeId !== "string" ||
-        entity.typeId.length === 0 ||
-        entity.typeId.length > 128
-      ) {
-        return false;
-      }
-
-      if (
-        entity.name !== undefined &&
-        (typeof entity.name !== "string" ||
-          entity.name.length > 100)
-      ) {
-        return false;
-      }
-
-      if (
-        entity.distance !== undefined &&
-        (!isFiniteNumber(entity.distance) ||
-          entity.distance < 0 ||
-          entity.distance > 10000)
-      ) {
-        return false;
-      }
-    }
-  }
-
-  if (value.activeNavigation !== undefined) {
-    if (value.activeNavigation !== null) {
-      const target = value.activeNavigation;
-
-      if (
-        !isObject(target) ||
-        Object.keys(target).some(
-          (key) => !["label", "x", "y", "z"].includes(key),
-        ) ||
-        typeof target.label !== "string" ||
-        target.label.length === 0 ||
-        target.label.length > 100 ||
-        !isFiniteNumber(target.x) ||
-        !isFiniteNumber(target.y) ||
-        !isFiniteNumber(target.z)
-      ) {
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
-
-function getClientId(req: Request): string | null {
-  const value = req.header("x-lumi-client-id");
 
   if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > 128
+    typeof sessionId !== "string" ||
+    sessionId.length === 0 ||
+    sessionId.length > 128
   ) {
-    return null;
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
+    return;
   }
 
-  return value;
+  if (
+    typeof message !== "string" ||
+    message.trim().length === 0 ||
+    message.length > 2000
+  ) {
+    sendError(res, 400, "INVALID_MESSAGE", "Message must contain 1 to 2000 characters.");
+    return;
+  }
+
+  req.body.message = message.trim();
+  next();
+}
+
+function requireSession(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const clientId = req.header("x-lumi-client-id")!;
+  const sessionId = req.body.sessionId as string;
+
+  const session = sessionService.get(sessionId, clientId);
+
+  if (!session) {
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
+    return;
+  }
+
+  res.locals.lumiSession = session;
+  next();
+}
+
+function requireAIProvider(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  try {
+    if (!getAIProvider()) {
+      sendError(
+        res,
+        503,
+        "AI_PROVIDER_NOT_CONFIGURED",
+        "LUMI AI provider is not configured.",
+      );
+      return;
+    }
+
+    next();
+  } catch {
+    sendError(
+      res,
+      503,
+      "AI_PROVIDER_CONFIGURATION_ERROR",
+      "LUMI AI provider configuration is invalid.",
+    );
+  }
 }
 
 router.post(
   "/",
+  validateChatRequest,
+  requireSession,
+  requireAIProvider,
   rateLimitMiddleware,
-  (req: Request, res: Response) => {
-    const clientId = getClientId(req);
-    const sessionId = req.body?.sessionId;
-    const context = req.body?.context;
+  quotaMiddleware,
+  async (req: Request, res: Response): Promise<void> => {
+    const session = res.locals.lumiSession as ChatSession;
+    const clientId = req.header("x-lumi-client-id")!;
+    const message = req.body.message as string;
 
-    if (!clientId) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: "INVALID_CLIENT_ID",
-          message: "A valid LUMI client ID is required.",
-        },
-      });
-      return;
-    }
+    const storedContext = contextService.get(session.id);
+    const worldContext = storedContext?.context ?? null;
 
-    if (
-      typeof sessionId !== "string" ||
-      sessionId.length === 0 ||
-      sessionId.length > 128
-    ) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: "INVALID_SESSION_ID",
-          message: "A valid session ID is required.",
-        },
-      });
-      return;
-    }
-
-    if (!validateWorldContext(context)) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: "INVALID_WORLD_CONTEXT",
-          message: "The provided world context is invalid.",
-        },
-      });
-      return;
-    }
-
-    const contextSize = Buffer.byteLength(
-      JSON.stringify(context),
-      "utf8",
-    );
-
-    if (contextSize > MAX_CONTEXT_BYTES) {
-      res.status(413).json({
-        success: false,
-        error: {
-          code: "CONTEXT_TOO_LARGE",
-          message: "World context cannot exceed 8 KB.",
-        },
-      });
-      return;
-    }
-
-    const session = sessionService.get(sessionId, clientId);
-
-    if (!session) {
-      res.status(404).json({
-        success: false,
-        error: {
-          code: "SESSION_NOT_FOUND",
-          message: "Session does not exist or has expired.",
-        },
-      });
-      return;
-    }
-
-    const stored = contextService.set(sessionId, context);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        sessionId,
-        receivedAt: stored.receivedAt,
-        expiresAt: stored.expiresAt,
+    const history = [
+      ...session.messages,
+      {
+        role: "user" as const,
+        content: message,
       },
-    });
+    ];
+
+    try {
+      const aiResponse = await generateAIResponse(
+        history,
+        worldContext,
+      );
+
+      const savedUserMessage = sessionService.addMessage(
+        session.id,
+        clientId,
+        {
+          role: "user",
+          content: message,
+        },
+      );
+
+      if (!savedUserMessage) {
+        sendError(
+          res,
+          404,
+          "SESSION_NOT_FOUND",
+          "Session expired while processing the request.",
+        );
+        return;
+      }
+
+      const savedAssistantMessage = sessionService.addMessage(
+        session.id,
+        clientId,
+        {
+          role: "assistant",
+          content: aiResponse.content,
+        },
+      );
+
+      if (!savedAssistantMessage) {
+        sendError(
+          res,
+          404,
+          "SESSION_NOT_FOUND",
+          "Session expired while saving the response.",
+        );
+        return;
+      }
+
+      sendSuccess(res, 200, {
+        sessionId: session.id,
+        reply: aiResponse.content,
+        model: aiResponse.model,
+        provider: aiResponse.provider,
+        worldContextAvailable: worldContext !== null,
+        worldContextReceivedAt: storedContext?.receivedAt ?? null,
+      });
+    } catch (error) {
+      console.error("[LUMI] AI request failed:", error);
+
+      sendError(
+        res,
+        502,
+        "AI_PROVIDER_ERROR",
+        "The AI provider could not complete the request.",
+      );
+    }
   },
 );
-
-router.get("/:sessionId", (req: Request, res: Response) => {
-  const clientId = getClientId(req);
-  const sessionId = getSessionId(req);
-
-  if (!clientId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
-    return;
-  }
-
-  if (!sessionId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_SESSION_ID",
-        message: "A valid session ID is required.",
-      },
-    });
-    return;
-  }
-
-  const session = sessionService.get(sessionId, clientId);
-
-  if (!session) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "SESSION_NOT_FOUND",
-        message: "Session does not exist or has expired.",
-      },
-    });
-    return;
-  }
-
-  const stored = contextService.get(sessionId);
-
-  if (!stored) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "CONTEXT_NOT_FOUND",
-        message: "No fresh world context is available.",
-      },
-    });
-    return;
-  }
-
-  res.status(200).json({
-    success: true,
-    data: stored,
-  });
-});
-
-router.delete("/:sessionId", (req: Request, res: Response) => {
-  const clientId = getClientId(req);
-  const sessionId = getSessionId(req);
-
-  if (!clientId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
-    return;
-  }
-
-  if (!sessionId) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_SESSION_ID",
-        message: "A valid session ID is required.",
-      },
-    });
-    return;
-  }
-
-  const session = sessionService.get(sessionId, clientId);
-
-  if (!session) {
-    res.status(404).json({
-      success: false,
-      error: {
-        code: "SESSION_NOT_FOUND",
-        message: "Session does not exist or has expired.",
-      },
-    });
-    return;
-  }
-
-  contextService.delete(sessionId);
-
-  res.status(200).json({
-    success: true,
-    message: "World context deleted successfully.",
-  });
-});
 
 export default router;

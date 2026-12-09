@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { AIMessage } from "../ai/provider.adapter.js";
+import { contextService } from "./context.service.js";
 
 export interface ChatSession {
   id: string;
@@ -12,24 +13,51 @@ export interface ChatSession {
   expiresAt: number;
 }
 
-const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
-const MAX_MESSAGES = 20;
+export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+export const MAX_MESSAGES = 20;
+export const MAX_SESSIONS = 1000;
 
 export class SessionService {
   private readonly sessions = new Map<string, ChatSession>();
+
+  private removeSession(sessionId: string): void {
+    this.sessions.delete(sessionId);
+    contextService.delete(sessionId);
+  }
 
   private cleanupExpired(): void {
     const now = Date.now();
 
     for (const [id, session] of this.sessions) {
       if (now >= session.expiresAt) {
-        this.sessions.delete(id);
+        this.removeSession(id);
       }
+    }
+  }
+
+  private evictOldestSession(): void {
+    let oldest: ChatSession | null = null;
+
+    for (const session of this.sessions.values()) {
+      if (
+        !oldest ||
+        session.updatedAt < oldest.updatedAt
+      ) {
+        oldest = session;
+      }
+    }
+
+    if (oldest) {
+      this.removeSession(oldest.id);
     }
   }
 
   create(clientId: string): ChatSession {
     this.cleanupExpired();
+
+    while (this.sessions.size >= MAX_SESSIONS) {
+      this.evictOldestSession();
+    }
 
     const now = Date.now();
 
@@ -100,7 +128,9 @@ export class SessionService {
       return false;
     }
 
-    return this.sessions.delete(sessionId);
+    this.removeSession(sessionId);
+
+    return true;
   }
 }
 

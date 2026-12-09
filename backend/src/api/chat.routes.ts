@@ -77,47 +77,49 @@ router.post(
   validateChatRequest,
   rateLimitMiddleware,
   quotaMiddleware,
-  async (_req, res) => {
+  async (_req: Request, res: Response) => {
     const clientId = res.locals.lumiClientId as string;
     const sessionId = res.locals.lumiSessionId as string;
     const message = res.locals.lumiMessage as string;
 
-    const session = sessionService.get(
-      sessionId,
-      clientId,
-    );
-
-    if (!session) {
-      res.status(404).json({
-        success: false,
-        error: {
-          code: "SESSION_NOT_FOUND",
-          message: "Session does not exist or has expired.",
-        },
-      });
-      return;
-    }
-
-    if (!getAIProvider()) {
-      res.status(503).json({
-        success: false,
-        error: {
-          code: "AI_PROVIDER_NOT_CONFIGURED",
-          message: "The LUMI AI provider is not configured.",
-        },
-      });
-      return;
-    }
-
-    const updatedHistory = [
-      ...session.messages,
-      {
-        role: "user" as const,
-        content: message,
-      },
-    ];
-
     try {
+      const session = sessionService.get(
+        sessionId,
+        clientId,
+      );
+
+      if (!session) {
+        res.status(404).json({
+          success: false,
+          error: {
+            code: "SESSION_NOT_FOUND",
+            message: "Session does not exist or has expired.",
+          },
+        });
+        return;
+      }
+
+      const provider = getAIProvider();
+
+      if (!provider) {
+        res.status(503).json({
+          success: false,
+          error: {
+            code: "AI_PROVIDER_NOT_CONFIGURED",
+            message: "The LUMI AI provider is not configured.",
+          },
+        });
+        return;
+      }
+
+      const updatedHistory = [
+        ...session.messages,
+        {
+          role: "user" as const,
+          content: message,
+        },
+      ];
+
       const result = await generateAIResponse(updatedHistory);
 
       sessionService.addMessage(sessionId, clientId, {
@@ -142,7 +144,9 @@ router.post(
     } catch (error) {
       console.error(
         "[LUMI] AI request failed:",
-        error instanceof Error ? error.message : "Unknown error",
+        error instanceof Error
+          ? error.message
+          : "Unknown error",
       );
 
       res.status(502).json({

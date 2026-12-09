@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import type { Request } from "express";
 
 import { rateLimitMiddleware } from "../security/rate-limit.middleware.js";
 import { sessionService } from "../services/session.service.js";
@@ -7,6 +8,20 @@ import { sessionService } from "../services/session.service.js";
 const router = Router();
 
 function getClientId(value: unknown): string | null {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 128
+  ) {
+    return null;
+  }
+
+  return value;
+}
+
+function getSessionId(req: Request): string | null {
+  const value = req.params.sessionId;
+
   if (
     typeof value !== "string" ||
     value.length === 0 ||
@@ -55,6 +70,8 @@ router.get("/:sessionId", (req, res) => {
     req.header("x-lumi-client-id"),
   );
 
+  const sessionId = getSessionId(req);
+
   if (!clientId) {
     res.status(400).json({
       success: false,
@@ -66,8 +83,19 @@ router.get("/:sessionId", (req, res) => {
     return;
   }
 
+  if (!sessionId) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_SESSION_ID",
+        message: "A valid session ID is required.",
+      },
+    });
+    return;
+  }
+
   const session = sessionService.get(
-    req.params.sessionId,
+    sessionId,
     clientId,
   );
 
@@ -99,6 +127,8 @@ router.delete("/:sessionId", (req, res) => {
     req.header("x-lumi-client-id"),
   );
 
+  const sessionId = getSessionId(req);
+
   if (!clientId) {
     res.status(400).json({
       success: false,
@@ -110,8 +140,19 @@ router.delete("/:sessionId", (req, res) => {
     return;
   }
 
+  if (!sessionId) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: "INVALID_SESSION_ID",
+        message: "A valid session ID is required.",
+      },
+    });
+    return;
+  }
+
   const deleted = sessionService.delete(
-    req.params.sessionId,
+    sessionId,
     clientId,
   );
 
@@ -128,7 +169,7 @@ router.delete("/:sessionId", (req, res) => {
 
   res.status(200).json({
     success: true,
-    message: "Session deleted successfully.",
+    message: "Session and associated context deleted successfully.",
   });
 });
 

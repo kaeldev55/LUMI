@@ -17,6 +17,9 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 3000;
 
+const SESSION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 app.disable("x-powered-by");
 
 app.use(
@@ -121,6 +124,51 @@ app.use(
     }
 
     req.headers["x-lumi-client-id"] = normalizedClientId;
+
+    next();
+  },
+);
+
+// Validate session IDs consistently across API endpoints.
+app.use(
+  ["/v1/chat", "/v1/session", "/v1/context"],
+  (req, res, next) => {
+    let sessionId: unknown;
+
+    if (
+      req.method === "POST" &&
+      (req.path === "/" || req.path === "")
+    ) {
+      // Session creation does not require an existing session ID.
+      next();
+      return;
+    }
+
+    if (req.method === "POST") {
+      sessionId = req.body?.sessionId;
+    } else if (
+      req.method === "GET" ||
+      req.method === "DELETE"
+    ) {
+      const segments = req.path.split("/").filter(Boolean);
+      sessionId = segments[segments.length - 1];
+    } else {
+      next();
+      return;
+    }
+
+    if (
+      typeof sessionId !== "string" ||
+      !SESSION_ID_PATTERN.test(sessionId)
+    ) {
+      sendError(
+        res,
+        400,
+        "INVALID_SESSION_ID",
+        "Session ID must be a valid UUID v4.",
+      );
+      return;
+    }
 
     next();
   },

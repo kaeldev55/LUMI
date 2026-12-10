@@ -1,3 +1,4 @@
+
 import {
   OpenAICompatibleProvider,
   type AIProvider,
@@ -10,6 +11,7 @@ import type { WorldContext } from "../services/context.service.js";
 
 let providerInstance: AIProvider | null = null;
 let initializationAttempted = false;
+let initializationError: Error | null = null;
 
 function initializeProvider(): AIProvider | null {
   const providerName = (
@@ -59,6 +61,12 @@ function initializeProvider(): AIProvider | null {
     );
   }
 
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new Error(
+      "AI provider URL must not contain embedded credentials.",
+    );
+  }
+
   return new OpenAICompatibleProvider({
     baseUrl,
     apiKey,
@@ -69,8 +77,20 @@ function initializeProvider(): AIProvider | null {
 
 export function getAIProvider(): AIProvider | null {
   if (!initializationAttempted) {
-    providerInstance = initializeProvider();
     initializationAttempted = true;
+
+    try {
+      providerInstance = initializeProvider();
+    } catch (error) {
+      initializationError =
+        error instanceof Error
+          ? error
+          : new Error("AI provider initialization failed.");
+    }
+  }
+
+  if (initializationError) {
+    throw initializationError;
   }
 
   return providerInstance;

@@ -14,6 +14,7 @@ import {
 import { sendError } from "./api/response.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { getPort } from "./config/env.js";
+import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 
 const app = express();
 const PORT = getPort();
@@ -23,6 +24,7 @@ const SESSION_ID_PATTERN =
 
 app.disable("x-powered-by");
 
+// Security headers
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -33,15 +35,19 @@ app.use((_req, res, next) => {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
+
   next();
 });
 
+// CORS
 app.use(corsMiddleware);
 
+// Normalize request paths
 function getRequestPath(path: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
+// HTTP method validation
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -71,6 +77,7 @@ app.use((req, res, next) => {
 
   if (!allowedMethods.includes(method)) {
     res.setHeader("Allow", allowedMethods.join(", "));
+
     sendError(
       res,
       405,
@@ -78,12 +85,14 @@ app.use((req, res, next) => {
       "The HTTP method is not supported for this endpoint.",
       { allowedMethods },
     );
+
     return;
   }
 
   next();
 });
 
+// Require JSON for chat and context POST requests
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -98,12 +107,14 @@ app.use((req, res, next) => {
       "UNSUPPORTED_MEDIA_TYPE",
       "This endpoint requires an application/json request body.",
     );
+
     return;
   }
 
   next();
 });
 
+// JSON parser
 app.use(
   express.json({
     limit: "32kb",
@@ -112,6 +123,7 @@ app.use(
   }),
 );
 
+// Request body validation
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
@@ -145,6 +157,7 @@ app.use((req, res, next) => {
       "INVALID_REQUEST_BODY",
       "Request body must be a valid JSON object.",
     );
+
     return;
   }
 
@@ -159,12 +172,14 @@ app.use((req, res, next) => {
       "UNKNOWN_REQUEST_FIELD",
       "Request body contains unsupported fields.",
     );
+
     return;
   }
 
   next();
 });
 
+// Client ID validation and normalization
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -189,6 +204,7 @@ app.use((req, res, next) => {
       "INVALID_CLIENT_ID",
       "A valid LUMI client ID is required.",
     );
+
     return;
   }
 
@@ -204,13 +220,16 @@ app.use((req, res, next) => {
       "INVALID_CLIENT_ID",
       "Client ID must contain 1 to 128 characters.",
     );
+
     return;
   }
 
   req.headers["x-lumi-client-id"] = normalizedClientId;
+
   next();
 });
 
+// Session UUID validation
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -257,17 +276,20 @@ app.use((req, res, next) => {
       "INVALID_SESSION_ID",
       "Session ID must be a valid UUID v4.",
     );
+
     return;
   }
 
   next();
 });
 
+// API routes
 app.use("/v1/health", healthRoutes);
 app.use("/v1/chat", chatRoutes);
 app.use("/v1/session", sessionRoutes);
 app.use("/v1/context", contextRoutes);
 
+// Root endpoint
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -280,10 +302,12 @@ app.get("/", (_req, res) => {
   });
 });
 
+// Error handlers
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-app.listen(PORT, "0.0.0.0", () => {
+// Start HTTP server
+const server = app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
   console.log("       LUMI BACKEND");
   console.log("--------------------------------");
@@ -295,3 +319,12 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log("Context: /v1/context");
   console.log("--------------------------------");
 });
+
+// HTTP server error handling
+server.on("error", (error) => {
+  console.error("[LUMI] HTTP server error:", error);
+  process.exitCode = 1;
+});
+
+// Graceful shutdown
+registerGracefulShutdown(server);

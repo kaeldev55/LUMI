@@ -1,5 +1,10 @@
 
-import type { Request, Response, NextFunction } from "express";
+import type {
+  Request,
+  Response,
+  NextFunction,
+} from "express";
+
 import { sendError } from "../api/response.js";
 
 const allowedOrigins = new Set(
@@ -33,13 +38,20 @@ export function corsMiddleware(
 
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
+
   res.setHeader(
     "Access-Control-Allow-Methods",
     "GET, POST, DELETE, OPTIONS",
   );
+
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, x-lumi-client-id, x-lumi-session-id",
+    "Content-Type, x-lumi-client-id, x-lumi-session-id, x-request-id",
+  );
+
+  res.setHeader(
+    "Access-Control-Expose-Headers",
+    "X-Request-ID",
   );
 
   if (req.method === "OPTIONS") {

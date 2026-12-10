@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import healthRoutes from "./api/health.routes.js";
@@ -10,6 +11,8 @@ import {
   errorHandler,
 } from "./middleware/error-handler.js";
 
+import { sendError } from "./api/response.js";
+
 const app = express();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -21,6 +24,71 @@ app.use(
     limit: "32kb",
   }),
 );
+
+// Validate JSON request bodies for endpoints that require them.
+app.use((req, res, next) => {
+  if (req.method !== "POST") {
+    next();
+    return;
+  }
+
+  const path = req.path.replace(/\/+$/, "");
+
+  const allowedFields: Record<string, string[]> = {
+    "/v1/chat": ["sessionId", "message"],
+    "/v1/context": ["sessionId", "context"],
+  };
+
+  const allowedKeys = allowedFields[path];
+
+  // Ignore POST endpoints that do not require a JSON body.
+  if (!allowedKeys) {
+    next();
+    return;
+  }
+
+  if (!req.is("application/json")) {
+    sendError(
+      res,
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      "This endpoint requires an application/json request body.",
+    );
+    return;
+  }
+
+  const body = req.body;
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body)
+  ) {
+    sendError(
+      res,
+      400,
+      "INVALID_REQUEST_BODY",
+      "Request body must be a valid JSON object.",
+    );
+    return;
+  }
+
+  const hasUnknownFields = Object.keys(body).some(
+    (key) => !allowedKeys.includes(key),
+  );
+
+  if (hasUnknownFields) {
+    sendError(
+      res,
+      400,
+      "UNKNOWN_REQUEST_FIELD",
+      "Request body contains unsupported fields.",
+    );
+    return;
+  }
+
+  next();
+});
 
 // API Routes
 app.use("/v1/health", healthRoutes);

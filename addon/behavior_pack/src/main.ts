@@ -15,6 +15,7 @@ function initializeLumi(): void {
   initialized = true;
 
   const state = lumi.start();
+  const diagnostics = lumi.getDiagnostics();
 
   switch (state) {
     case "ready":
@@ -41,10 +42,9 @@ function initializeLumi(): void {
       );
   }
 
-  console.info("[LUMI] Core state:", state);
   console.info(
-    "[LUMI] Registered modules:",
-    lumi.getModuleCount()
+    "[LUMI] Diagnostics:",
+    JSON.stringify(diagnostics)
   );
 }
 

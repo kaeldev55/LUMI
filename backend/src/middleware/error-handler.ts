@@ -1,3 +1,4 @@
+
 import type {
   ErrorRequestHandler,
   Request,
@@ -5,26 +6,28 @@ import type {
   NextFunction,
 } from "express";
 
+import { sendError } from "../api/response.js";
+
 export const notFoundHandler = (
   _req: Request,
   res: Response,
 ): void => {
-  res.status(404).json({
-    success: false,
-    error: {
-      code: "ROUTE_NOT_FOUND",
-      message: "The requested endpoint does not exist.",
-    },
-  });
+  sendError(
+    res,
+    404,
+    "ROUTE_NOT_FOUND",
+    "The requested endpoint does not exist.",
+  );
 };
 
 export const errorHandler: ErrorRequestHandler = (
   error: unknown,
   _req: Request,
   res: Response,
-  _next: NextFunction,
+  next: NextFunction,
 ): void => {
   if (res.headersSent) {
+    next(error);
     return;
   }
 
@@ -35,34 +38,31 @@ export const errorHandler: ErrorRequestHandler = (
   };
 
   if (err.type === "entity.parse.failed") {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_JSON",
-        message: "The request body contains invalid JSON.",
-      },
-    });
+    sendError(
+      res,
+      400,
+      "INVALID_JSON",
+      "The request body contains invalid JSON.",
+    );
     return;
   }
 
   if (err.type === "entity.too.large") {
-    res.status(413).json({
-      success: false,
-      error: {
-        code: "REQUEST_TOO_LARGE",
-        message: "The request body exceeds the allowed size.",
-      },
-    });
+    sendError(
+      res,
+      413,
+      "REQUEST_TOO_LARGE",
+      "The request body exceeds the allowed size.",
+    );
     return;
   }
 
   console.error("[LUMI] Unhandled server error:", error);
 
-  res.status(500).json({
-    success: false,
-    error: {
-      code: "INTERNAL_SERVER_ERROR",
-      message: "An unexpected server error occurred.",
-    },
-  });
+  sendError(
+    res,
+    500,
+    "INTERNAL_SERVER_ERROR",
+    "An unexpected server error occurred.",
+  );
 };

@@ -4,15 +4,16 @@
   "private": true,
   "description": "LUMI - Your Intelligent Companion Inside Minecraft.",
   "workspaces": [
-    "backend"
+    "backend",
+    "addon/behavior_pack"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "npm run dev --workspace=@lumi/backend",
-    "build": "npm run build --workspace=@lumi/backend",
-    "typecheck": "npm run typecheck --workspace=@lumi/backend",
+    "build": "npm run build --workspace=@lumi/backend && npm run build --workspace=@lumi/behavior-pack",
+    "typecheck": "npm run typecheck --workspace=@lumi/backend && npm run typecheck --workspace=@lumi/behavior-pack",
     "test": "npm run test --workspace=@lumi/backend"
   }
 }

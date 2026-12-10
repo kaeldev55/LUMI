@@ -6,7 +6,7 @@ import { sendError, sendSuccess } from "./response.js";
 
 const router = Router();
 
-router.get("/", (_req, res) => {
+function sendReadiness(res: Parameters<typeof sendSuccess>[0]): void {
   if (isShuttingDown()) {
     sendError(
       res,
@@ -20,8 +20,26 @@ router.get("/", (_req, res) => {
 
   sendSuccess(res, 200, {
     service: "LUMI Backend",
-    status: "online",
+    status: "ready",
     version: "0.1.0",
+    timestamp: new Date().toISOString(),
+  });
+}
+
+// Readiness probe
+router.get("/", (_req, res) => {
+  sendReadiness(res);
+});
+
+router.get("/ready", (_req, res) => {
+  sendReadiness(res);
+});
+
+// Liveness probe remains healthy during graceful shutdown.
+router.get("/live", (_req, res) => {
+  sendSuccess(res, 200, {
+    service: "LUMI Backend",
+    status: "alive",
     timestamp: new Date().toISOString(),
   });
 });

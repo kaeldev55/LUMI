@@ -17,6 +17,13 @@ export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const MAX_MESSAGES = 20;
 export const MAX_SESSIONS = 1000;
 
+export class SessionCapacityError extends Error {
+  constructor() {
+    super("All session slots are currently busy.");
+    this.name = "SessionCapacityError";
+  }
+}
+
 export class SessionService {
   private readonly sessions = new Map<string, ChatSession>();
   private readonly sessionQueues = new Map<string, Promise<void>>();
@@ -30,31 +37,44 @@ export class SessionService {
     const now = Date.now();
 
     for (const [id, session] of this.sessions) {
+      if (this.sessionQueues.has(id)) {
+        continue;
+      }
+
       if (now >= session.expiresAt) {
         this.removeSession(id);
       }
     }
   }
 
-  private evictOldestSession(): void {
+  private evictOldestSession(): boolean {
     let oldest: ChatSession | null = null;
 
     for (const session of this.sessions.values()) {
+      if (this.sessionQueues.has(session.id)) {
+        continue;
+      }
+
       if (!oldest || session.updatedAt < oldest.updatedAt) {
         oldest = session;
       }
     }
 
-    if (oldest) {
-      this.removeSession(oldest.id);
+    if (!oldest) {
+      return false;
     }
+
+    this.removeSession(oldest.id);
+    return true;
   }
 
   create(clientId: string): ChatSession {
     this.cleanupExpired();
 
     while (this.sessions.size >= MAX_SESSIONS) {
-      this.evictOldestSession();
+      if (!this.evictOldestSession()) {
+        throw new SessionCapacityError();
+      }
     }
 
     const now = Date.now();

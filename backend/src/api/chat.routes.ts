@@ -7,6 +7,10 @@ import {
   generateAIResponse,
 } from "../ai/model.service.js";
 
+import {
+  AIProviderError,
+} from "../ai/provider.adapter.js";
+
 import type { ChatSession } from "../services/session.service.js";
 import { sessionService } from "../services/session.service.js";
 
@@ -35,7 +39,12 @@ function validateChatRequest(
     clientId.length === 0 ||
     clientId.length > 128
   ) {
-    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "A valid LUMI client ID is required.",
+    );
     return;
   }
 
@@ -44,7 +53,12 @@ function validateChatRequest(
     sessionId.length === 0 ||
     sessionId.length > 128
   ) {
-    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
+    sendError(
+      res,
+      400,
+      "INVALID_SESSION_ID",
+      "A valid session ID is required.",
+    );
     return;
   }
 
@@ -53,7 +67,12 @@ function validateChatRequest(
     message.trim().length === 0 ||
     message.length > 2000
   ) {
-    sendError(res, 400, "INVALID_MESSAGE", "Message must contain 1 to 2000 characters.");
+    sendError(
+      res,
+      400,
+      "INVALID_MESSAGE",
+      "Message must contain 1 to 2000 characters.",
+    );
     return;
   }
 
@@ -72,7 +91,12 @@ function requireSession(
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
+    sendError(
+      res,
+      404,
+      "SESSION_NOT_FOUND",
+      "Session does not exist or has expired.",
+    );
     return;
   }
 
@@ -184,6 +208,21 @@ router.post(
       });
     } catch (error) {
       console.error("[LUMI] AI request failed:", error);
+
+      if (error instanceof AIProviderError) {
+        const isTimeout =
+          error.code === "AI_PROVIDER_TIMEOUT";
+
+        sendError(
+          res,
+          isTimeout ? 504 : 502,
+          error.code,
+          isTimeout
+            ? "The AI provider took too long to respond."
+            : "The AI provider returned an error.",
+        );
+        return;
+      }
 
       sendError(
         res,

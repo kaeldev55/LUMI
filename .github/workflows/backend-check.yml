@@ -1,4 +1,3 @@
-
 name: LUMI Backend Check
 
 on:
@@ -33,6 +32,9 @@ jobs:
 
       - name: TypeScript Check
         run: npm run typecheck
+
+      - name: Run Backend Tests
+        run: npm test
 
       - name: Build Backend
         run: npm run build

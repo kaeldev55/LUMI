@@ -2,6 +2,7 @@ import { world } from "@minecraft/server";
 
 import { LumiCore } from "./core/lumi-core.js";
 import { registerCoreModules } from "./core/register-modules.js";
+import { lumiLogger } from "./core/logger.js";
 
 const LUMI_PREFIX = "§b[LUMI]§r";
 
@@ -17,42 +18,44 @@ function initializeLumi(): void {
   initialized = true;
 
   try {
+    lumiLogger.info("bootstrap", "Starting LUMI Core.");
+
     registerCoreModules(lumi);
 
     const state = lumi.start();
     const diagnostics = lumi.getDiagnostics();
 
-    switch (state) {
-      case "ready":
-        world.sendMessage(
-          `${LUMI_PREFIX} §aCore initialized successfully.`
-        );
-        break;
-
-      case "partial":
-        world.sendMessage(
-          `${LUMI_PREFIX} §eCore initialized with module errors.`
-        );
-        break;
-
-      case "failed":
-        world.sendMessage(
-          `${LUMI_PREFIX} §cCore initialization failed.`
-        );
-        break;
-
-      default:
-        world.sendMessage(
-          `${LUMI_PREFIX} §7Core state: ${state}`
-        );
+    if (state === "ready") {
+      world.sendMessage(
+        `${LUMI_PREFIX} §aCore initialized successfully.`
+      );
+    } else {
+      world.sendMessage(
+        `${LUMI_PREFIX} §cCore state: ${state}`
+      );
     }
+
+    lumiLogger.info(
+      "bootstrap",
+      `Core startup completed with state: ${state}`
+    );
+
+    lumiLogger.info(
+      "bootstrap",
+      `Registered modules: ${lumi.getModuleCount()}`
+    );
 
     console.info(
       "[LUMI] Diagnostics:",
       JSON.stringify(diagnostics)
     );
   } catch (error) {
-    console.error("[LUMI] Initialization error:", error);
+    lumiLogger.error(
+      "bootstrap",
+      error instanceof Error
+        ? error.message
+        : "Unknown initialization error"
+    );
 
     world.sendMessage(
       `${LUMI_PREFIX} §cInitialization error. Check Content Log.`

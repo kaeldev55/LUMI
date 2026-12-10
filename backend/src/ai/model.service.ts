@@ -30,13 +30,44 @@ function initializeProvider(): AIProvider | null {
     process.env.LUMI_AI_MODEL ?? ""
   ).trim();
 
-  if (!providerName || !baseUrl || !apiKey || !model) {
+  const configuredValues = [
+    providerName,
+    baseUrl,
+    apiKey,
+    model,
+  ];
+
+  const configuredCount = configuredValues.filter(
+    Boolean,
+  ).length;
+
+  if (configuredCount === 0) {
     return null;
   }
 
-  if (providerName !== "openai-compatible") {
+  if (configuredCount !== configuredValues.length) {
     throw new Error(
-      `Unsupported LUMI AI provider: ${providerName}`,
+      "AI provider configuration is incomplete.",
+    );
+  }
+
+  if (providerName !== "openai-compatible") {
+    throw new Error("Unsupported LUMI AI provider.");
+  }
+
+  if (
+    apiKey.length > 4096 ||
+    /^your-api-key/i.test(apiKey) ||
+    /^your-model-name$/i.test(model)
+  ) {
+    throw new Error(
+      "AI provider credentials or model configuration are invalid.",
+    );
+  }
+
+  if (baseUrl.length > 2048 || model.length > 200) {
+    throw new Error(
+      "AI provider configuration exceeds allowed limits.",
     );
   }
 
@@ -61,9 +92,15 @@ function initializeProvider(): AIProvider | null {
     );
   }
 
-  if (parsedUrl.username || parsedUrl.password) {
+  if (
+    parsedUrl.username ||
+    parsedUrl.password ||
+    parsedUrl.search ||
+    parsedUrl.hash ||
+    parsedUrl.hostname.endsWith(".example")
+  ) {
     throw new Error(
-      "AI provider URL must not contain embedded credentials.",
+      "AI provider URL contains unsupported configuration.",
     );
   }
 

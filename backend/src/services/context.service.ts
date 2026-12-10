@@ -83,13 +83,19 @@ export class ContextService {
 
     this.contexts.set(sessionId, stored);
 
-    return stored;
+    return structuredClone(stored);
   }
 
   get(sessionId: string): StoredWorldContext | null {
     this.cleanupExpired();
 
-    return this.contexts.get(sessionId) ?? null;
+    const stored = this.contexts.get(sessionId);
+
+    if (!stored) {
+      return null;
+    }
+
+    return structuredClone(stored);
   }
 
   delete(sessionId: string): boolean {

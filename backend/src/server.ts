@@ -15,7 +15,6 @@ import { sendError } from "./api/response.js";
 import { corsMiddleware } from "./middleware/cors.js";
 
 const app = express();
-
 const PORT = Number(process.env.PORT) || 3000;
 
 const SESSION_ID_PATTERN =
@@ -34,19 +33,17 @@ app.use((_req, res, next) => {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
-
   next();
 });
 
-// CORS must run before request validation.
+// CORS.
 app.use(corsMiddleware);
 
-// Normalize request paths.
 function getRequestPath(path: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
-// Validate supported HTTP methods.
+// HTTP method validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -76,7 +73,6 @@ app.use((req, res, next) => {
 
   if (!allowedMethods.includes(method)) {
     res.setHeader("Allow", allowedMethods.join(", "));
-
     sendError(
       res,
       405,
@@ -90,7 +86,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// Require JSON content type for endpoints with JSON bodies.
+// Require JSON content type.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -111,10 +107,17 @@ app.use((req, res, next) => {
   next();
 });
 
-// Parse JSON with a strict size limit.
-app.use(express.json({ limit: "32kb" }));
+// Strict JSON parsing.
+// Compressed request bodies are not accepted.
+app.use(
+  express.json({
+    limit: "32kb",
+    strict: true,
+    inflate: false,
+  }),
+);
 
-// Validate JSON request body structure and fields.
+// Validate JSON body structure and fields.
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
@@ -168,7 +171,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// Normalize and validate client identifiers.
+// Client ID validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -212,24 +215,21 @@ app.use((req, res, next) => {
   }
 
   req.headers["x-lumi-client-id"] = normalizedClientId;
-
   next();
 });
 
-// Validate session IDs using the full application request path.
+// Session ID validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
 
   let sessionId: unknown;
 
-  // Creating a session does not require an existing session ID.
   if (method === "POST" && path === "/v1/session") {
     next();
     return;
   }
 
-  // Chat and context creation must reference a valid UUID.
   if (
     method === "POST" &&
     (path === "/v1/chat" || path === "/v1/context")
@@ -271,13 +271,13 @@ app.use((req, res, next) => {
   next();
 });
 
-// API Routes.
+// API routes.
 app.use("/v1/health", healthRoutes);
 app.use("/v1/chat", chatRoutes);
 app.use("/v1/session", sessionRoutes);
 app.use("/v1/context", contextRoutes);
 
-// Root Endpoint.
+// Root endpoint.
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -290,11 +290,11 @@ app.get("/", (_req, res) => {
   });
 });
 
-// 404 and Error Handling.
+// Error handling.
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Start Server.
+// Start server.
 app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
   console.log("       LUMI BACKEND");

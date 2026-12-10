@@ -19,6 +19,7 @@ export const MAX_SESSIONS = 1000;
 
 export class SessionService {
   private readonly sessions = new Map<string, ChatSession>();
+  private readonly sessionQueues = new Map<string, Promise<void>>();
 
   private removeSession(sessionId: string): void {
     this.sessions.delete(sessionId);
@@ -39,10 +40,7 @@ export class SessionService {
     let oldest: ChatSession | null = null;
 
     for (const session of this.sessions.values()) {
-      if (
-        !oldest ||
-        session.updatedAt < oldest.updatedAt
-      ) {
+      if (!oldest || session.updatedAt < oldest.updatedAt) {
         oldest = session;
       }
     }
@@ -72,7 +70,7 @@ export class SessionService {
 
     this.sessions.set(session.id, session);
 
-    return session;
+    return structuredClone(session);
   }
 
   get(
@@ -87,21 +85,23 @@ export class SessionService {
       return null;
     }
 
-    return session;
+    return structuredClone(session);
   }
 
-  addMessage(
+  addMessages(
     sessionId: string,
     clientId: string,
-    message: AIMessage,
+    messages: AIMessage[],
   ): ChatSession | null {
-    const session = this.get(sessionId, clientId);
+    this.cleanupExpired();
 
-    if (!session) {
+    const session = this.sessions.get(sessionId);
+
+    if (!session || session.clientId !== clientId) {
       return null;
     }
 
-    session.messages.push(message);
+    session.messages.push(...structuredClone(messages));
 
     if (session.messages.length > MAX_MESSAGES) {
       session.messages.splice(
@@ -115,16 +115,54 @@ export class SessionService {
     session.updatedAt = now;
     session.expiresAt = now + SESSION_TTL_MS;
 
-    return session;
+    return structuredClone(session);
+  }
+
+  addMessage(
+    sessionId: string,
+    clientId: string,
+    message: AIMessage,
+  ): ChatSession | null {
+    return this.addMessages(sessionId, clientId, [message]);
+  }
+
+  async runExclusive<T>(
+    sessionId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previous =
+      this.sessionQueues.get(sessionId) ?? Promise.resolve();
+
+    let release!: () => void;
+
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    this.sessionQueues.set(sessionId, current);
+
+    await previous;
+
+    try {
+      return await task();
+    } finally {
+      release();
+
+      if (this.sessionQueues.get(sessionId) === current) {
+        this.sessionQueues.delete(sessionId);
+      }
+    }
   }
 
   delete(
     sessionId: string,
     clientId: string,
   ): boolean {
-    const session = this.get(sessionId, clientId);
+    this.cleanupExpired();
 
-    if (!session) {
+    const session = this.sessions.get(sessionId);
+
+    if (!session || session.clientId !== clientId) {
       return false;
     }
 

@@ -1,3 +1,4 @@
+
 import { world } from "@minecraft/server";
 
 import type { LumiModule } from "../module-registry.js";
@@ -20,17 +21,29 @@ export const playerModule: LumiModule = {
 
   initialize(): void {
     const identityResult = lumiPlayerDirectory.read();
-    const snapshotResult = lumiPlayerSnapshot.read();
 
-    if (!identityResult.success || !snapshotResult.success) {
-      const error = !identityResult.success
-        ? identityResult.error
-        : snapshotResult.error;
-
+    if (!identityResult.success) {
       lumiCapabilities.update(
         "player.read",
         "unavailable",
-        `Player data initialization failed: ${error}.`
+        `Player identity initialization failed: ${identityResult.error}.`
+      );
+
+      lumiLogger.warn(
+        "player",
+        "Player identity could not be initialized."
+      );
+
+      return;
+    }
+
+    const snapshotResult = lumiPlayerSnapshot.read();
+
+    if (!snapshotResult.success) {
+      lumiCapabilities.update(
+        "player.read",
+        "unavailable",
+        `Player snapshot initialization failed: ${snapshotResult.error}.`
       );
 
       lumiLogger.warn(

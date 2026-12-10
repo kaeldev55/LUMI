@@ -63,6 +63,13 @@ export class ContextService {
     sessionId: string,
     context: WorldContext,
   ): StoredWorldContext {
+    const serialized = JSON.stringify(context);
+    const size = Buffer.byteLength(serialized, "utf8");
+
+    if (size > MAX_CONTEXT_BYTES) {
+      throw new Error("WORLD_CONTEXT_TOO_LARGE");
+    }
+
     this.cleanupExpired();
 
     const now = Date.now();

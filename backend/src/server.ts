@@ -25,7 +25,7 @@ app.use(
   }),
 );
 
-// Validate JSON request bodies for endpoints that require them.
+// Validate JSON request bodies.
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
@@ -41,7 +41,6 @@ app.use((req, res, next) => {
 
   const allowedKeys = allowedFields[path];
 
-  // Ignore POST endpoints that do not require a JSON body.
   if (!allowedKeys) {
     next();
     return;
@@ -89,6 +88,43 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// Normalize and validate client identifiers.
+app.use(
+  ["/v1/chat", "/v1/session", "/v1/context"],
+  (req, res, next) => {
+    const clientId = req.header("x-lumi-client-id");
+
+    if (typeof clientId !== "string") {
+      sendError(
+        res,
+        400,
+        "INVALID_CLIENT_ID",
+        "A valid LUMI client ID is required.",
+      );
+      return;
+    }
+
+    const normalizedClientId = clientId.trim();
+
+    if (
+      normalizedClientId.length === 0 ||
+      normalizedClientId.length > 128
+    ) {
+      sendError(
+        res,
+        400,
+        "INVALID_CLIENT_ID",
+        "Client ID must contain 1 to 128 characters.",
+      );
+      return;
+    }
+
+    req.headers["x-lumi-client-id"] = normalizedClientId;
+
+    next();
+  },
+);
 
 // API Routes
 app.use("/v1/health", healthRoutes);

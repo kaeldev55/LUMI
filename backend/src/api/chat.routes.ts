@@ -139,98 +139,107 @@ router.post(
   rateLimitMiddleware,
   quotaMiddleware,
   async (req: Request, res: Response): Promise<void> => {
-    const session = res.locals.lumiSession as ChatSession;
+    const initialSession = res.locals.lumiSession as ChatSession;
+    const sessionId = initialSession.id;
     const clientId = req.header("x-lumi-client-id")!;
     const message = req.body.message as string;
 
-    const storedContext = contextService.get(session.id);
-    const worldContext = storedContext?.context ?? null;
+    await sessionService.runExclusive(
+      sessionId,
+      async () => {
+        const session = sessionService.get(
+          sessionId,
+          clientId,
+        );
 
-    const history = [
-      ...session.messages,
-      {
-        role: "user" as const,
-        content: message,
+        if (!session) {
+          sendError(
+            res,
+            404,
+            "SESSION_NOT_FOUND",
+            "Session does not exist or has expired.",
+          );
+          return;
+        }
+
+        const storedContext = contextService.get(session.id);
+        const worldContext = storedContext?.context ?? null;
+
+        const history = [
+          ...session.messages,
+          {
+            role: "user" as const,
+            content: message,
+          },
+        ];
+
+        try {
+          const aiResponse = await generateAIResponse(
+            history,
+            worldContext,
+          );
+
+          const savedSession = sessionService.addMessages(
+            session.id,
+            clientId,
+            [
+              {
+                role: "user",
+                content: message,
+              },
+              {
+                role: "assistant",
+                content: aiResponse.content,
+              },
+            ],
+          );
+
+          if (!savedSession) {
+            sendError(
+              res,
+              404,
+              "SESSION_NOT_FOUND",
+              "Session expired while processing the request.",
+            );
+            return;
+          }
+
+          sendSuccess(res, 200, {
+            sessionId: session.id,
+            reply: aiResponse.content,
+            model: aiResponse.model,
+            provider: aiResponse.provider,
+            worldContextAvailable: worldContext !== null,
+            worldContextReceivedAt:
+              storedContext?.receivedAt ?? null,
+          });
+        } catch (error) {
+          console.error("[LUMI] AI request failed:", error);
+
+          if (error instanceof AIProviderError) {
+            const isTimeout =
+              error.code === "AI_PROVIDER_TIMEOUT";
+
+            sendError(
+              res,
+              isTimeout ? 504 : 502,
+              error.code,
+              isTimeout
+                ? "The AI provider took too long to respond."
+                : "The AI provider returned an error.",
+            );
+            return;
+          }
+
+          sendError(
+            res,
+            502,
+            "AI_PROVIDER_ERROR",
+            "The AI provider could not complete the request.",
+          );
+        }
       },
-    ];
-
-    try {
-      const aiResponse = await generateAIResponse(
-        history,
-        worldContext,
-      );
-
-      const savedUserMessage = sessionService.addMessage(
-        session.id,
-        clientId,
-        {
-          role: "user",
-          content: message,
-        },
-      );
-
-      if (!savedUserMessage) {
-        sendError(
-          res,
-          404,
-          "SESSION_NOT_FOUND",
-          "Session expired while processing the request.",
-        );
-        return;
-      }
-
-      const savedAssistantMessage = sessionService.addMessage(
-        session.id,
-        clientId,
-        {
-          role: "assistant",
-          content: aiResponse.content,
-        },
-      );
-
-      if (!savedAssistantMessage) {
-        sendError(
-          res,
-          404,
-          "SESSION_NOT_FOUND",
-          "Session expired while saving the response.",
-        );
-        return;
-      }
-
-      sendSuccess(res, 200, {
-        sessionId: session.id,
-        reply: aiResponse.content,
-        model: aiResponse.model,
-        provider: aiResponse.provider,
-        worldContextAvailable: worldContext !== null,
-        worldContextReceivedAt: storedContext?.receivedAt ?? null,
-      });
-    } catch (error) {
-      console.error("[LUMI] AI request failed:", error);
-
-      if (error instanceof AIProviderError) {
-        const isTimeout =
-          error.code === "AI_PROVIDER_TIMEOUT";
-
-        sendError(
-          res,
-          isTimeout ? 504 : 502,
-          error.code,
-          isTimeout
-            ? "The AI provider took too long to respond."
-            : "The AI provider returned an error.",
-        );
-        return;
-      }
-
-      sendError(
-        res,
-        502,
-        "AI_PROVIDER_ERROR",
-        "The AI provider could not complete the request.",
-      );
-    }
+    );
   },
 );
 

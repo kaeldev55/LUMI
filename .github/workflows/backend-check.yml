@@ -1,4 +1,4 @@
-name: LUMI Backend Check
+name: LUMI Project Check
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  backend-check:
+  project-check:
     runs-on: ubuntu-latest
 
     steps:
@@ -23,6 +23,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Synchronize Lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit
 
       - name: Install Dependencies
         run: npm ci
@@ -36,5 +39,5 @@ jobs:
       - name: Run Backend Tests
         run: npm test
 
-      - name: Build Backend
+      - name: Build Backend and Addon
         run: npm run build

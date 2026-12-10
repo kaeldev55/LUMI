@@ -19,13 +19,12 @@ import { corsMiddleware } from "./middleware/cors.middleware.js";
 import { shutdownGuard } from "./middleware/shutdown-guard.js";
 import { requestIdMiddleware } from "./middleware/request-id.middleware.js";
 import { requestLoggerMiddleware } from "./middleware/request-logger.middleware.js";
+import { errorHandlerMiddleware } from "./middleware/error-handler.middleware.js";
 
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 import { runStartupValidation } from "./lifecycle/startup.js";
 import { registerServerErrorHandlers } from "./lifecycle/server-errors.js";
 import { configureHttpServer } from "./lifecycle/http-server-config.js";
-
-import { logError } from "./services/error-logger.service.js";
 
 // Startup validation
 const startupValid = runStartupValidation(
@@ -178,60 +177,7 @@ app.use((req: Request, res: Response) => {
 });
 
 // Central error handler
-app.use(
-  (
-    error: unknown,
-    _req: Request,
-    res: Response,
-    _next: NextFunction,
-  ) => {
-    if (res.headersSent) {
-      return;
-    }
-
-    if (
-      error instanceof SyntaxError &&
-      "body" in error
-    ) {
-      sendError(
-        res,
-        400,
-        "INVALID_JSON",
-        "The request body contains invalid JSON.",
-      );
-      return;
-    }
-
-    if (
-      error instanceof Error &&
-      "type" in error &&
-      error.type === "entity.too.large"
-    ) {
-      sendError(
-        res,
-        413,
-        "PAYLOAD_TOO_LARGE",
-        "The request body exceeds the allowed size.",
-      );
-      return;
-    }
-
-    logError({
-      requestId: res.locals.requestId,
-      code: "INTERNAL_SERVER_ERROR",
-      statusCode: 500,
-      message: "An unexpected server error occurred.",
-      error,
-    });
-
-    sendError(
-      res,
-      500,
-      "INTERNAL_SERVER_ERROR",
-      "An unexpected server error occurred.",
-    );
-  },
-);
+app.use(errorHandlerMiddleware);
 
 // Start HTTP server
 const server = app.listen(PORT, () => {

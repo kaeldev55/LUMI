@@ -1,0 +1,14 @@
+{
+  "name": "@lumi/behavior-pack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@minecraft/server": "2.10.0",
+    "typescript": "^5.8.3"
+  }
+}

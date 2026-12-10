@@ -1,25 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { LumiEventBus } from "../scripts/core/event-bus.js";
 import {
-  LumiEventBus
-} from "../scripts/core/event-bus.js";
-
-import {
-  LumiConfigManager
+  LumiConfigManager,
+  lumiConfig
 } from "../scripts/core/config.js";
-
-import {
-  LumiLogger
-} from "../scripts/core/logger.js";
-
-import {
-  LumiCore
-} from "../scripts/core/lumi-core.js";
+import { LumiLogger } from "../scripts/core/logger.js";
+import { LumiCore } from "../scripts/core/lumi-core.js";
 
 test("Event Bus delivers events to subscribers", () => {
   const bus = new LumiEventBus();
-
   let received = null;
 
   bus.subscribe("test:event", payload => {
@@ -34,7 +25,6 @@ test("Event Bus delivers events to subscribers", () => {
 
 test("Event Bus unsubscribe removes listener", () => {
   const bus = new LumiEventBus();
-
   let calls = 0;
 
   const unsubscribe = bus.subscribe(
@@ -67,26 +57,27 @@ test("Configuration validates and resets values", () => {
 });
 
 test("Logger respects configured level and storage limit", () => {
-  const config = new LumiConfigManager();
-
   const logger = new LumiLogger();
 
-  config.update("logLevel", "WARN");
-  config.update("maxLogEntries", 50);
+  lumiConfig.update("logLevel", "WARN");
+  lumiConfig.update("maxLogEntries", 50);
 
   logger.info("test", "Hidden information");
-  logger.warn("test", "Visible warning");
 
-  assert.equal(logger.getCount(), 1);
+  for (let i = 0; i < 55; i++) {
+    logger.warn("test", `warning ${i}`);
+  }
+
+  assert.equal(logger.getCount(), 50);
   assert.equal(logger.getEntries()[0].level, "WARN");
+  assert.equal(logger.getEntries()[0].message, "warning 5");
 
-  config.reset();
+  lumiConfig.reset();
   logger.clear();
 });
 
 test("Core initializes registered modules once", () => {
   const core = new LumiCore();
-
   let initialized = 0;
 
   core.registerModule({
@@ -109,7 +100,6 @@ test("Core initializes registered modules once", () => {
 
 test("Core reports failed modules without stopping other modules", () => {
   const core = new LumiCore();
-
   let successfulModuleInitialized = false;
 
   core.registerModule({

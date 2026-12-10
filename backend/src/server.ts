@@ -14,8 +14,14 @@ import {
 import { sendError } from "./api/response.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { shutdownGuard } from "./middleware/shutdown-guard.js";
+
 import { getPort } from "./config/env.js";
+import { validateStartupConfig } from "./config/startup-validation.js";
+
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
+
+// Validate configuration before starting the server.
+validateStartupConfig();
 
 const app = express();
 const PORT = getPort();
@@ -25,6 +31,7 @@ const SESSION_ID_PATTERN =
 
 app.disable("x-powered-by");
 
+// Security headers
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -35,15 +42,19 @@ app.use((_req, res, next) => {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
+
   next();
 });
 
+// CORS
 app.use(corsMiddleware);
 
+// Normalize request paths
 function getRequestPath(path: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
+// HTTP method validation
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -54,7 +65,10 @@ app.use((req, res, next) => {
     allowedMethods = ["GET", "HEAD"];
   } else if (path === "/v1/chat") {
     allowedMethods = ["POST"];
-  } else if (path === "/v1/session" || path === "/v1/context") {
+  } else if (
+    path === "/v1/session" ||
+    path === "/v1/context"
+  ) {
     allowedMethods = ["POST"];
   } else if (
     /^\/v1\/session\/[^/]+$/.test(path) ||
@@ -78,14 +92,17 @@ app.use((req, res, next) => {
       "The HTTP method is not supported for this endpoint.",
       { allowedMethods },
     );
+
     return;
   }
 
   next();
 });
 
+// Require JSON for chat and context POST requests
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
+
   const requiresJson =
     req.method === "POST" &&
     (path === "/v1/chat" || path === "/v1/context");
@@ -97,12 +114,14 @@ app.use((req, res, next) => {
       "UNSUPPORTED_MEDIA_TYPE",
       "This endpoint requires an application/json request body.",
     );
+
     return;
   }
 
   next();
 });
 
+// JSON parser
 app.use(
   express.json({
     limit: "32kb",
@@ -111,6 +130,7 @@ app.use(
   }),
 );
 
+// Request body validation
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
@@ -144,6 +164,7 @@ app.use((req, res, next) => {
       "INVALID_REQUEST_BODY",
       "Request body must be a valid JSON object.",
     );
+
     return;
   }
 
@@ -158,12 +179,14 @@ app.use((req, res, next) => {
       "UNKNOWN_REQUEST_FIELD",
       "Request body contains unsupported fields.",
     );
+
     return;
   }
 
   next();
 });
 
+// Client ID validation and normalization
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -188,6 +211,7 @@ app.use((req, res, next) => {
       "INVALID_CLIENT_ID",
       "A valid LUMI client ID is required.",
     );
+
     return;
   }
 
@@ -203,13 +227,16 @@ app.use((req, res, next) => {
       "INVALID_CLIENT_ID",
       "Client ID must contain 1 to 128 characters.",
     );
+
     return;
   }
 
   req.headers["x-lumi-client-id"] = normalizedClientId;
+
   next();
 });
 
+// Session UUID validation
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -256,21 +283,25 @@ app.use((req, res, next) => {
       "INVALID_SESSION_ID",
       "Session ID must be a valid UUID v4.",
     );
+
     return;
   }
 
   next();
 });
 
+// Health endpoint remains available during shutdown.
 app.use("/v1/health", healthRoutes);
 
 // Reject new API work after shutdown starts.
 app.use("/v1", shutdownGuard);
 
+// API routes
 app.use("/v1/chat", chatRoutes);
 app.use("/v1/session", sessionRoutes);
 app.use("/v1/context", contextRoutes);
 
+// Root endpoint
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -283,9 +314,11 @@ app.get("/", (_req, res) => {
   });
 });
 
+// Error handlers
 app.use(notFoundHandler);
 app.use(errorHandler);
 
+// Start HTTP server
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
   console.log("       LUMI BACKEND");
@@ -299,9 +332,11 @@ const server = app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
 });
 
+// HTTP server error handling
 server.on("error", (error) => {
   console.error("[LUMI] HTTP server error:", error);
   process.exitCode = 1;
 });
 
+// Graceful shutdown
 registerGracefulShutdown(server);

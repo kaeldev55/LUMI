@@ -18,10 +18,18 @@ import { shutdownGuard } from "./middleware/shutdown-guard.js";
 import { getPort } from "./config/env.js";
 import { validateStartupConfig } from "./config/startup-validation.js";
 
+import { runStartupValidation } from "./lifecycle/startup.js";
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 
-// Validate configuration before starting the server.
-validateStartupConfig();
+// Validate startup configuration before creating the server.
+const startupValid = runStartupValidation(
+  validateStartupConfig,
+);
+
+if (!startupValid) {
+  process.exitCode = 1;
+  throw new Error("LUMI startup validation failed.");
+}
 
 const app = express();
 const PORT = getPort();

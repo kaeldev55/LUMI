@@ -20,6 +20,7 @@ import { shutdownGuard } from "./middleware/shutdown-guard.js";
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 import { runStartupValidation } from "./lifecycle/startup.js";
 import { registerServerErrorHandlers } from "./lifecycle/server-errors.js";
+import { configureHttpServer } from "./lifecycle/http-server-config.js";
 
 const startupValid = runStartupValidation(
   validateStartupConfig,
@@ -145,10 +146,10 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-// Health endpoints remain accessible during shutdown
+// Health endpoints
 app.use("/v1/health", healthRoutes);
 
-// Reject new API work during shutdown
+// Shutdown guard
 app.use("/v1", shutdownGuard);
 
 // API routes
@@ -226,6 +227,9 @@ const server = app.listen(PORT, () => {
   );
 });
 
-// Register server lifecycle handlers
+// Configure HTTP limits
+configureHttpServer(server);
+
+// Register lifecycle handlers
 registerServerErrorHandlers(server, PORT);
 registerGracefulShutdown(server);

@@ -5,6 +5,7 @@ import { eventBusModule } from "./modules/event-bus.module.js";
 import { loggerModule } from "./modules/logger.module.js";
 import { configModule } from "./modules/config.module.js";
 import { platformModule } from "./modules/platform.module.js";
+import { playerModule } from "./modules/player.module.js";
 
 export function registerCoreModules(core: LumiCore): void {
   core.registerModule(coreDiagnosticsModule);
@@ -12,4 +13,5 @@ export function registerCoreModules(core: LumiCore): void {
   core.registerModule(loggerModule);
   core.registerModule(configModule);
   core.registerModule(platformModule);
+  core.registerModule(playerModule);
 }

@@ -1,6 +1,7 @@
 import type { LumiModule } from "../module-registry.js";
 
 import { lumiPlatform } from "../../platform/platform-adapter.js";
+import { lumiCapabilities } from "../../platform/default-capabilities.js";
 import { lumiLogger } from "../logger.js";
 
 export const platformModule: LumiModule = {
@@ -8,6 +9,7 @@ export const platformModule: LumiModule = {
 
   initialize(): void {
     const info = lumiPlatform.getInfo();
+    const capabilities = lumiCapabilities.list();
 
     lumiLogger.info(
       "platform",
@@ -19,14 +21,16 @@ export const platformModule: LumiModule = {
       `Platform status: ${info.status}`
     );
 
-    lumiLogger.info(
-      "platform",
-      `World events available: ${info.capabilities.worldEvents}`
-    );
+    for (const capability of capabilities) {
+      lumiLogger.info(
+        "platform",
+        `Capability ${capability.id}: ${capability.status}`
+      );
+    }
 
     lumiLogger.info(
       "platform",
-      "Unverified platform capabilities remain disabled."
+      `Total registered capabilities: ${lumiCapabilities.getCount()}`
     );
   }
 };

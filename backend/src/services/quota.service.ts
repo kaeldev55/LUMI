@@ -1,4 +1,9 @@
 
+import {
+  getDailyRequestLimit,
+  getGlobalDailyRequestLimit,
+} from "../config/env.js";
+
 export interface QuotaConfig {
   dailyRequestLimit: number;
   globalDailyRequestLimit: number;
@@ -51,7 +56,10 @@ export class QuotaService {
     const today = this.getToday();
 
     if (this.globalCounter.date !== today) {
-      this.globalCounter = { date: today, requests: 0 };
+      this.globalCounter = {
+        date: today,
+        requests: 0,
+      };
     }
 
     for (const [clientId, counter] of this.users) {
@@ -77,7 +85,11 @@ export class QuotaService {
       }
     }
 
-    const counter = { date: today, requests: 0 };
+    const counter: DailyCounter = {
+      date: today,
+      requests: 0,
+    };
+
     this.users.set(clientId, counter);
 
     return counter;
@@ -153,10 +165,6 @@ export class QuotaService {
 }
 
 export const quotaService = new QuotaService({
-  dailyRequestLimit: Number(
-    process.env.LUMI_DAILY_REQUEST_LIMIT ?? 20,
-  ),
-  globalDailyRequestLimit: Number(
-    process.env.LUMI_GLOBAL_DAILY_LIMIT ?? 500,
-  ),
+  dailyRequestLimit: getDailyRequestLimit(),
+  globalDailyRequestLimit: getGlobalDailyRequestLimit(),
 });

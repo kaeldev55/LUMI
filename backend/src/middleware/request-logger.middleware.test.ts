@@ -43,7 +43,7 @@ describe("Request logger middleware", () => {
 
   it("logs request information after response finishes", () => {
     let finishCallback: (() => void) | undefined;
-    let loggedMessage = "";
+    let loggedRecord: Record<string, unknown> | undefined;
 
     const originalInfo = console.info;
 
@@ -68,7 +68,7 @@ describe("Request logger middleware", () => {
 
     try {
       console.info = (...args: unknown[]) => {
-        loggedMessage = String(args[0]);
+        loggedRecord = args[0] as Record<string, unknown>;
       };
 
       requestLoggerMiddleware(
@@ -81,16 +81,15 @@ describe("Request logger middleware", () => {
 
       finishCallback();
 
-      const record = JSON.parse(loggedMessage);
-
-      assert.equal(record.level, "info");
-      assert.equal(record.type, "http_request");
-      assert.equal(record.requestId, "request_123456");
-      assert.equal(record.method, "POST");
-      assert.equal(record.path, "/v1/chat");
-      assert.equal(record.statusCode, 200);
-      assert.equal(typeof record.durationMs, "number");
-      assert.equal(typeof record.timestamp, "string");
+      assert.ok(loggedRecord);
+      assert.equal(loggedRecord.level, "info");
+      assert.equal(loggedRecord.type, "http_request");
+      assert.equal(loggedRecord.requestId, "request_123456");
+      assert.equal(loggedRecord.method, "POST");
+      assert.equal(loggedRecord.path, "/v1/chat");
+      assert.equal(loggedRecord.statusCode, 200);
+      assert.equal(typeof loggedRecord.durationMs, "number");
+      assert.equal(typeof loggedRecord.timestamp, "string");
     } finally {
       console.info = originalInfo;
     }
@@ -98,7 +97,7 @@ describe("Request logger middleware", () => {
 
   it("uses unknown when request ID is unavailable", () => {
     let finishCallback: (() => void) | undefined;
-    let loggedMessage = "";
+    let loggedRecord: Record<string, unknown> | undefined;
 
     const originalInfo = console.info;
 
@@ -121,7 +120,7 @@ describe("Request logger middleware", () => {
 
     try {
       console.info = (...args: unknown[]) => {
-        loggedMessage = String(args[0]);
+        loggedRecord = args[0] as Record<string, unknown>;
       };
 
       requestLoggerMiddleware(
@@ -132,10 +131,9 @@ describe("Request logger middleware", () => {
 
       finishCallback?.();
 
-      const record = JSON.parse(loggedMessage);
-
-      assert.equal(record.requestId, "unknown");
-      assert.equal(record.statusCode, 404);
+      assert.ok(loggedRecord);
+      assert.equal(loggedRecord.requestId, "unknown");
+      assert.equal(loggedRecord.statusCode, 404);
     } finally {
       console.info = originalInfo;
     }

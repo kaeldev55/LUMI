@@ -1,4 +1,3 @@
-
 {
   "name": "lumi",
   "version": "0.1.0",
@@ -13,6 +12,7 @@
   "scripts": {
     "dev": "npm run dev --workspace=@lumi/backend",
     "build": "npm run build --workspace=@lumi/backend",
-    "typecheck": "npm run typecheck --workspace=@lumi/backend"
+    "typecheck": "npm run typecheck --workspace=@lumi/backend",
+    "test": "npm run test --workspace=@lumi/backend"
   }
 }

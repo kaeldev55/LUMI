@@ -2,6 +2,12 @@ import type { LumiModule } from "../module-registry.js";
 
 import { lumiPlatform } from "../../platform/platform-adapter.js";
 import { lumiCapabilities } from "../../platform/default-capabilities.js";
+import {
+  createEnvironmentProfile
+} from "../../platform/environment-profile.js";
+import {
+  lumiEnvironmentProfile
+} from "../../platform/environment-profile-instance.js";
 import { lumiLogger } from "../logger.js";
 
 export const platformModule: LumiModule = {
@@ -10,6 +16,13 @@ export const platformModule: LumiModule = {
   initialize(): void {
     const info = lumiPlatform.getInfo();
     const capabilities = lumiCapabilities.list();
+
+    const profile = createEnvironmentProfile(
+      info.status,
+      capabilities
+    );
+
+    lumiEnvironmentProfile.set(profile);
 
     lumiLogger.info(
       "platform",
@@ -21,16 +34,29 @@ export const platformModule: LumiModule = {
       `Platform status: ${info.status}`
     );
 
-    for (const capability of capabilities) {
-      lumiLogger.info(
-        "platform",
-        `Capability ${capability.id}: ${capability.status}`
-      );
-    }
+    lumiLogger.info(
+      "platform",
+      `Environment: ${profile.environment}`
+    );
 
     lumiLogger.info(
       "platform",
-      `Total registered capabilities: ${lumiCapabilities.getCount()}`
+      `Available capabilities: ${profile.availableCapabilities.length}`
+    );
+
+    lumiLogger.info(
+      "platform",
+      `Unavailable capabilities: ${profile.unavailableCapabilities.length}`
+    );
+
+    lumiLogger.info(
+      "platform",
+      `Unverified capabilities: ${profile.unverifiedCapabilities.length}`
+    );
+
+    console.info(
+      "[LUMI] Environment Profile:",
+      JSON.stringify(profile)
     );
   }
 };

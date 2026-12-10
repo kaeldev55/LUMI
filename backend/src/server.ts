@@ -13,16 +13,16 @@ import {
 
 import { sendError } from "./api/response.js";
 import { corsMiddleware } from "./middleware/cors.js";
+import { getPort } from "./config/env.js";
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = getPort();
 
 const SESSION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 app.disable("x-powered-by");
 
-// Baseline security and cache headers.
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -36,14 +36,12 @@ app.use((_req, res, next) => {
   next();
 });
 
-// CORS.
 app.use(corsMiddleware);
 
 function getRequestPath(path: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
-// HTTP method validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -86,7 +84,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Require JSON content type.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -107,8 +104,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Strict JSON parsing.
-// Compressed request bodies are not accepted.
 app.use(
   express.json({
     limit: "32kb",
@@ -117,7 +112,6 @@ app.use(
   }),
 );
 
-// Validate JSON body structure and fields.
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
@@ -171,7 +165,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Client ID validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
 
@@ -218,7 +211,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// Session ID validation.
 app.use((req, res, next) => {
   const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
@@ -271,13 +263,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// API routes.
 app.use("/v1/health", healthRoutes);
 app.use("/v1/chat", chatRoutes);
 app.use("/v1/session", sessionRoutes);
 app.use("/v1/context", contextRoutes);
 
-// Root endpoint.
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -290,11 +280,9 @@ app.get("/", (_req, res) => {
   });
 });
 
-// Error handling.
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Start server.
 app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
   console.log("       LUMI BACKEND");

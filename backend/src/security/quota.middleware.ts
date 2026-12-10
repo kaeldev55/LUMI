@@ -1,5 +1,8 @@
+
 import type { Request, Response, NextFunction } from "express";
+
 import { quotaService } from "../services/quota.service.js";
+import { sendError } from "../api/response.js";
 
 export function quotaMiddleware(
   req: Request,
@@ -8,14 +11,17 @@ export function quotaMiddleware(
 ): void {
   const clientId = req.header("x-lumi-client-id");
 
-  if (!clientId || clientId.length > 128) {
-    res.status(400).json({
-      success: false,
-      error: {
-        code: "INVALID_CLIENT_ID",
-        message: "A valid LUMI client ID is required.",
-      },
-    });
+  if (
+    typeof clientId !== "string" ||
+    clientId.length === 0 ||
+    clientId.length > 128
+  ) {
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "A valid LUMI client ID is required.",
+    );
     return;
   }
 
@@ -32,14 +38,24 @@ export function quotaMiddleware(
   );
 
   if (!result.allowed) {
-    res.status(429).json({
-      success: false,
-      error: {
-        code: result.reason,
-        message: "LUMI request quota exceeded.",
+    sendError(
+      res,
+      429,
+      result.reason ?? "QUOTA_EXCEEDED",
+      "LUMI request quota exceeded.",
+      {
+        user: {
+          requestsUsed: result.user.requestsUsed,
+          requestsRemaining: result.user.requestsRemaining,
+          limit: result.user.limit,
+        },
+        global: {
+          requestsUsed: result.global.requestsUsed,
+          requestsRemaining: result.global.requestsRemaining,
+          limit: result.global.limit,
+        },
       },
-      quota: result,
-    });
+    );
     return;
   }
 

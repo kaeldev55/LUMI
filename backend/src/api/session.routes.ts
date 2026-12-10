@@ -3,7 +3,10 @@ import { Router } from "express";
 import type { Request } from "express";
 
 import { rateLimitMiddleware } from "../security/rate-limit.middleware.js";
-import { sessionService } from "../services/session.service.js";
+import {
+  sessionService,
+  SessionCapacityError,
+} from "../services/session.service.js";
 
 import {
   sendError,
@@ -53,13 +56,32 @@ router.post("/", rateLimitMiddleware, (req, res) => {
     return;
   }
 
-  const session = sessionService.create(clientId);
+  try {
+    const session = sessionService.create(clientId);
 
-  sendSuccess(res, 201, {
-    sessionId: session.id,
-    createdAt: session.createdAt,
-    expiresAt: session.expiresAt,
-  });
+    sendSuccess(res, 201, {
+      sessionId: session.id,
+      createdAt: session.createdAt,
+      expiresAt: session.expiresAt,
+    });
+  } catch (error) {
+    if (error instanceof SessionCapacityError) {
+      sendError(
+        res,
+        503,
+        "SESSION_CAPACITY_REACHED",
+        "All session slots are currently busy. Please try again later.",
+      );
+      return;
+    }
+
+    sendError(
+      res,
+      500,
+      "SESSION_CREATION_FAILED",
+      "Unable to create a session.",
+    );
+  }
 });
 
 router.get("/:sessionId", rateLimitMiddleware, (req, res) => {
@@ -137,10 +159,7 @@ router.delete(
     await sessionService.runExclusive(
       sessionId,
       async () => {
-        const session = sessionService.get(
-          sessionId,
-          clientId,
-        );
+        const session = sessionService.get(sessionId, clientId);
 
         if (!session) {
           sendError(

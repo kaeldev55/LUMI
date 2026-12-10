@@ -44,7 +44,12 @@ router.post("/", rateLimitMiddleware, (req, res) => {
   const clientId = getClientId(req);
 
   if (!clientId) {
-    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "A valid LUMI client ID is required.",
+    );
     return;
   }
 
@@ -62,19 +67,34 @@ router.get("/:sessionId", rateLimitMiddleware, (req, res) => {
   const sessionId = getSessionId(req);
 
   if (!clientId) {
-    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "A valid LUMI client ID is required.",
+    );
     return;
   }
 
   if (!sessionId) {
-    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
+    sendError(
+      res,
+      400,
+      "INVALID_SESSION_ID",
+      "A valid session ID is required.",
+    );
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
+    sendError(
+      res,
+      404,
+      "SESSION_NOT_FOUND",
+      "Session does not exist or has expired.",
+    );
     return;
   }
 
@@ -87,32 +107,74 @@ router.get("/:sessionId", rateLimitMiddleware, (req, res) => {
   });
 });
 
-router.delete("/:sessionId", rateLimitMiddleware, (req, res) => {
-  const clientId = getClientId(req);
-  const sessionId = getSessionId(req);
+router.delete(
+  "/:sessionId",
+  rateLimitMiddleware,
+  async (req, res) => {
+    const clientId = getClientId(req);
+    const sessionId = getSessionId(req);
 
-  if (!clientId) {
-    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
-    return;
-  }
+    if (!clientId) {
+      sendError(
+        res,
+        400,
+        "INVALID_CLIENT_ID",
+        "A valid LUMI client ID is required.",
+      );
+      return;
+    }
 
-  if (!sessionId) {
-    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
-    return;
-  }
+    if (!sessionId) {
+      sendError(
+        res,
+        400,
+        "INVALID_SESSION_ID",
+        "A valid session ID is required.",
+      );
+      return;
+    }
 
-  const deleted = sessionService.delete(sessionId, clientId);
+    await sessionService.runExclusive(
+      sessionId,
+      async () => {
+        const session = sessionService.get(
+          sessionId,
+          clientId,
+        );
 
-  if (!deleted) {
-    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
-    return;
-  }
+        if (!session) {
+          sendError(
+            res,
+            404,
+            "SESSION_NOT_FOUND",
+            "Session does not exist or has expired.",
+          );
+          return;
+        }
 
-  sendSuccess(res, 200, {
-    sessionId,
-    deleted: true,
-    message: "Session and associated context deleted successfully.",
-  });
-});
+        const deleted = sessionService.delete(
+          sessionId,
+          clientId,
+        );
+
+        if (!deleted) {
+          sendError(
+            res,
+            404,
+            "SESSION_NOT_FOUND",
+            "Session does not exist or has expired.",
+          );
+          return;
+        }
+
+        sendSuccess(res, 200, {
+          sessionId,
+          deleted: true,
+          message: "Session and associated context deleted successfully.",
+        });
+      },
+    );
+  },
+);
 
 export default router;

@@ -3,6 +3,11 @@ import {
   type LumiModule
 } from "./module-registry.js";
 
+import {
+  createDiagnostics,
+  type LumiDiagnostics
+} from "./diagnostics.js";
+
 export type LumiCoreState =
   | "idle"
   | "starting"
@@ -66,5 +71,12 @@ export class LumiCore {
 
   getModuleCount(): number {
     return this.registry.getCount();
+  }
+
+  getDiagnostics(): LumiDiagnostics {
+    return createDiagnostics(
+      this.state,
+      this.registry.getDiagnostics()
+    );
   }
 }

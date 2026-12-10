@@ -14,6 +14,6 @@
     "dev": "npm run dev --workspace=@lumi/backend",
     "build": "npm run build --workspace=@lumi/backend && npm run build --workspace=@lumi/behavior-pack",
     "typecheck": "npm run typecheck --workspace=@lumi/backend && npm run typecheck --workspace=@lumi/behavior-pack",
-    "test": "npm run test --workspace=@lumi/backend"
+    "test": "npm run test --workspace=@lumi/backend && npm run test --workspace=@lumi/behavior-pack"
   }
 }

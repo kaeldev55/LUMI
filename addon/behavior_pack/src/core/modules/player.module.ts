@@ -3,6 +3,7 @@ import { world } from "@minecraft/server";
 import type { LumiModule } from "../module-registry.js";
 
 import { PlayerDirectory } from "../../player/player-directory.js";
+import { PlayerSnapshotService } from "../../player/player-snapshot.js";
 import { lumiCapabilities } from "../../platform/default-capabilities.js";
 import { lumiLogger } from "../logger.js";
 
@@ -10,22 +11,31 @@ export const lumiPlayerDirectory = new PlayerDirectory(
   () => world.getAllPlayers()
 );
 
+export const lumiPlayerSnapshot = new PlayerSnapshotService(
+  () => world.getAllPlayers()
+);
+
 export const playerModule: LumiModule = {
   id: "player",
 
   initialize(): void {
-    const result = lumiPlayerDirectory.read();
+    const identityResult = lumiPlayerDirectory.read();
+    const snapshotResult = lumiPlayerSnapshot.read();
 
-    if (!result.success) {
+    if (!identityResult.success || !snapshotResult.success) {
+      const error = !identityResult.success
+        ? identityResult.error
+        : snapshotResult.error;
+
       lumiCapabilities.update(
         "player.read",
         "unavailable",
-        `Player directory initialization failed: ${result.error}.`
+        `Player data initialization failed: ${error}.`
       );
 
       lumiLogger.warn(
         "player",
-        "Player directory could not be initialized."
+        "Player data snapshot could not be initialized."
       );
 
       return;
@@ -34,12 +44,17 @@ export const playerModule: LumiModule = {
     lumiCapabilities.update(
       "player.read",
       "available",
-      "Minecraft player listing API executed successfully."
+      "Player identity, position, and dimension APIs executed successfully."
     );
 
     lumiLogger.info(
       "player",
-      `Player directory initialized. Detected players: ${result.snapshot.playerCount}`
+      `Player snapshot initialized. Detected players: ${snapshotResult.snapshot.playerCount}`
+    );
+
+    console.info(
+      "[LUMI] Player Snapshot:",
+      JSON.stringify(snapshotResult.snapshot)
     );
   }
 };

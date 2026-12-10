@@ -1,6 +1,8 @@
 
 import { randomUUID } from "node:crypto";
 
+import { classifyError } from "./error-classifier.service.js";
+
 export interface ErrorLogEntry {
   requestId?: string;
   code: string;
@@ -29,9 +31,12 @@ function normalizeError(error: unknown): {
 }
 
 export function logError(entry: ErrorLogEntry): void {
-  const normalized = entry.error !== undefined
-    ? normalizeError(entry.error)
-    : undefined;
+  const classification = classifyError(entry.code);
+
+  const normalized =
+    entry.error !== undefined
+      ? normalizeError(entry.error)
+      : undefined;
 
   const record = {
     level: "error",
@@ -39,6 +44,9 @@ export function logError(entry: ErrorLogEntry): void {
     eventId: randomUUID(),
     requestId: entry.requestId ?? "unknown",
     code: entry.code,
+    category: classification.category,
+    severity: classification.severity,
+    retryable: classification.retryable,
     statusCode: entry.statusCode,
     message: entry.message,
     ...(normalized ? { error: normalized } : {}),

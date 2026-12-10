@@ -12,6 +12,7 @@ import {
 } from "./middleware/error-handler.js";
 
 import { sendError } from "./api/response.js";
+import { corsMiddleware } from "./middleware/cors.js";
 
 const app = express();
 
@@ -22,7 +23,7 @@ const SESSION_ID_PATTERN =
 
 app.disable("x-powered-by");
 
-// Apply baseline security and cache headers.
+// Baseline security and cache headers.
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -36,6 +37,9 @@ app.use((_req, res, next) => {
 
   next();
 });
+
+// CORS must run before method and request validation.
+app.use(corsMiddleware);
 
 app.use(
   express.json({
@@ -200,6 +204,7 @@ app.use(
       req.method === "POST" &&
       (req.path === "/" || req.path === "")
     ) {
+      // Creating a session does not require an existing session ID.
       next();
       return;
     }
@@ -234,13 +239,13 @@ app.use(
   },
 );
 
-// API Routes
+// API Routes.
 app.use("/v1/health", healthRoutes);
 app.use("/v1/chat", chatRoutes);
 app.use("/v1/session", sessionRoutes);
 app.use("/v1/context", contextRoutes);
 
-// Root Endpoint
+// Root Endpoint.
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -253,11 +258,11 @@ app.get("/", (_req, res) => {
   });
 });
 
-// 404 and Error Handling
+// 404 and Error Handling.
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Start Server
+// Start Server.
 app.listen(PORT, "0.0.0.0", () => {
   console.log("--------------------------------");
   console.log("       LUMI BACKEND");

@@ -39,7 +39,6 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isValidPosition(value: unknown): boolean {
   if (!isObject(value)) return false;
-
   if (!hasOnlyKeys(value, ["x", "y", "z"])) return false;
 
   return (
@@ -266,12 +265,7 @@ router.post("/", rateLimitMiddleware, (req, res) => {
   const context = req.body?.context;
 
   if (!clientId) {
-    sendError(
-      res,
-      400,
-      "INVALID_CLIENT_ID",
-      "A valid LUMI client ID is required.",
-    );
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
@@ -280,22 +274,12 @@ router.post("/", rateLimitMiddleware, (req, res) => {
     sessionId.length === 0 ||
     sessionId.length > 128
   ) {
-    sendError(
-      res,
-      400,
-      "INVALID_SESSION_ID",
-      "A valid session ID is required.",
-    );
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   if (!validateWorldContext(context)) {
-    sendError(
-      res,
-      400,
-      "INVALID_WORLD_CONTEXT",
-      "The provided world context is invalid.",
-    );
+    sendError(res, 400, "INVALID_WORLD_CONTEXT", "The provided world context is invalid.");
     return;
   }
 
@@ -305,31 +289,20 @@ router.post("/", rateLimitMiddleware, (req, res) => {
   );
 
   if (contextSize > MAX_CONTEXT_BYTES) {
-    sendError(
-      res,
-      413,
-      "WORLD_CONTEXT_TOO_LARGE",
-      "World context exceeds the 8 KB limit.",
-    );
+    sendError(res, 413, "WORLD_CONTEXT_TOO_LARGE", "World context exceeds the 8 KB limit.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    sendError(
-      res,
-      404,
-      "SESSION_NOT_FOUND",
-      "Session does not exist or has expired.",
-    );
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   const stored = contextService.set(sessionId, context);
 
   sendSuccess(res, 200, {
-    sessionId,
     receivedAt: stored.receivedAt,
     expiresAt: stored.expiresAt,
   });
@@ -340,50 +313,34 @@ router.get("/:sessionId", rateLimitMiddleware, (req, res) => {
   const sessionId = getSessionId(req);
 
   if (!clientId) {
-    sendError(
-      res,
-      400,
-      "INVALID_CLIENT_ID",
-      "A valid LUMI client ID is required.",
-    );
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
   if (!sessionId) {
-    sendError(
-      res,
-      400,
-      "INVALID_SESSION_ID",
-      "A valid session ID is required.",
-    );
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    sendError(
-      res,
-      404,
-      "SESSION_NOT_FOUND",
-      "Session does not exist or has expired.",
-    );
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   const stored = contextService.get(sessionId);
 
   if (!stored) {
-    sendError(
-      res,
-      404,
-      "CONTEXT_NOT_FOUND",
-      "No world context is available for this session.",
-    );
+    sendError(res, 404, "CONTEXT_NOT_FOUND", "No world context is available for this session.");
     return;
   }
 
-  sendSuccess(res, 200, stored);
+  sendSuccess(res, 200, {
+    context: stored.context,
+    receivedAt: stored.receivedAt,
+    expiresAt: stored.expiresAt,
+  });
 });
 
 router.delete("/:sessionId", rateLimitMiddleware, (req, res) => {
@@ -391,41 +348,25 @@ router.delete("/:sessionId", rateLimitMiddleware, (req, res) => {
   const sessionId = getSessionId(req);
 
   if (!clientId) {
-    sendError(
-      res,
-      400,
-      "INVALID_CLIENT_ID",
-      "A valid LUMI client ID is required.",
-    );
+    sendError(res, 400, "INVALID_CLIENT_ID", "A valid LUMI client ID is required.");
     return;
   }
 
   if (!sessionId) {
-    sendError(
-      res,
-      400,
-      "INVALID_SESSION_ID",
-      "A valid session ID is required.",
-    );
+    sendError(res, 400, "INVALID_SESSION_ID", "A valid session ID is required.");
     return;
   }
 
   const session = sessionService.get(sessionId, clientId);
 
   if (!session) {
-    sendError(
-      res,
-      404,
-      "SESSION_NOT_FOUND",
-      "Session does not exist or has expired.",
-    );
+    sendError(res, 404, "SESSION_NOT_FOUND", "Session does not exist or has expired.");
     return;
   }
 
   contextService.delete(sessionId);
 
   sendSuccess(res, 200, {
-    sessionId,
     deleted: true,
     message: "World context deleted successfully.",
   });

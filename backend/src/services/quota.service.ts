@@ -33,10 +33,13 @@ interface DailyCounter {
 
 export class QuotaService {
   private readonly users = new Map<string, DailyCounter>();
+
   private globalCounter: DailyCounter = {
     date: this.getToday(),
     requests: 0,
   };
+
+  private readonly maxTrackedUsers = 10_000;
 
   constructor(private readonly config: QuotaConfig) {}
 
@@ -66,6 +69,14 @@ export class QuotaService {
       return existing;
     }
 
+    if (this.users.size >= this.maxTrackedUsers) {
+      const oldestClientId = this.users.keys().next().value;
+
+      if (oldestClientId !== undefined) {
+        this.users.delete(oldestClientId);
+      }
+    }
+
     const counter = { date: today, requests: 0 };
     this.users.set(clientId, counter);
 
@@ -78,16 +89,20 @@ export class QuotaService {
     const user = this.getUserCounter(clientId);
     const global = this.globalCounter;
 
-    if (
-      global.requests >= this.config.globalDailyRequestLimit
-    ) {
-      return this.createResult(clientId, false, "GLOBAL_LIMIT_REACHED");
+    if (global.requests >= this.config.globalDailyRequestLimit) {
+      return this.createResult(
+        clientId,
+        false,
+        "GLOBAL_LIMIT_REACHED",
+      );
     }
 
-    if (
-      user.requests >= this.config.dailyRequestLimit
-    ) {
-      return this.createResult(clientId, false, "USER_LIMIT_REACHED");
+    if (user.requests >= this.config.dailyRequestLimit) {
+      return this.createResult(
+        clientId,
+        false,
+        "USER_LIMIT_REACHED",
+      );
     }
 
     user.requests += 1;
@@ -98,7 +113,6 @@ export class QuotaService {
 
   getUsage(clientId: string): QuotaResult {
     this.resetIfNeeded();
-
     this.getUserCounter(clientId);
 
     return this.createResult(clientId, true);

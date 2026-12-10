@@ -57,6 +57,19 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
+  if (
+    err.type === "encoding.unsupported" ||
+    err.type === "charset.unsupported"
+  ) {
+    sendError(
+      res,
+      415,
+      "UNSUPPORTED_CONTENT_ENCODING",
+      "The request uses an unsupported content encoding or character set.",
+    );
+    return;
+  }
+
   console.error("[LUMI] Unhandled server error:", error);
 
   sendError(

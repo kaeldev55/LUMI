@@ -8,6 +8,12 @@ export interface LumiModule {
   initialize: () => void;
 }
 
+export interface ModuleDiagnostic {
+  id: string;
+  status: ModuleStatus;
+  error?: string;
+}
+
 interface ModuleRecord {
   module: LumiModule;
   status: ModuleStatus;
@@ -43,6 +49,7 @@ export class ModuleRegistry {
       try {
         record.module.initialize();
         record.status = "initialized";
+        record.error = undefined;
       } catch (error) {
         record.status = "failed";
         record.error =
@@ -66,6 +73,19 @@ export class ModuleRegistry {
     }
 
     return result;
+  }
+
+  getDiagnostics(): ModuleDiagnostic[] {
+    return Array.from(
+      this.modules.entries(),
+      ([id, record]) => ({
+        id,
+        status: record.status,
+        ...(record.error
+          ? { error: record.error }
+          : {})
+      })
+    );
   }
 
   getCount(): number {

@@ -25,6 +25,9 @@ import { runStartupValidation } from "./lifecycle/startup.js";
 import { registerServerErrorHandlers } from "./lifecycle/server-errors.js";
 import { configureHttpServer } from "./lifecycle/http-server-config.js";
 
+import { logError } from "./services/error-logger.service.js";
+
+// Startup validation
 const startupValid = runStartupValidation(
   validateStartupConfig,
 );
@@ -213,10 +216,13 @@ app.use(
       return;
     }
 
-    console.error(
-      "[LUMI] Unhandled request error:",
+    logError({
+      requestId: res.locals.requestId,
+      code: "INTERNAL_SERVER_ERROR",
+      statusCode: 500,
+      message: "An unexpected server error occurred.",
       error,
-    );
+    });
 
     sendError(
       res,

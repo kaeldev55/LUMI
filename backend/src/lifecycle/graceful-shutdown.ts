@@ -1,6 +1,8 @@
 
 import type { Server } from "node:http";
 
+import { markShuttingDown } from "./server-state.js";
+
 const SHUTDOWN_TIMEOUT_MS = 35_000;
 
 export function registerGracefulShutdown(
@@ -14,8 +16,11 @@ export function registerGracefulShutdown(
     }
 
     shuttingDown = true;
+    markShuttingDown();
 
-    console.info(`[LUMI] Received ${signal}. Starting graceful shutdown...`);
+    console.info(
+      `[LUMI] Received ${signal}. Starting graceful shutdown...`,
+    );
 
     const timeout = setTimeout(() => {
       console.error(

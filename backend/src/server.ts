@@ -19,6 +19,7 @@ import { shutdownGuard } from "./middleware/shutdown-guard.js";
 
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 import { runStartupValidation } from "./lifecycle/startup.js";
+import { registerServerErrorHandlers } from "./lifecycle/server-errors.js";
 
 const startupValid = runStartupValidation(
   validateStartupConfig,
@@ -34,6 +35,7 @@ const PORT = getPort();
 
 app.disable("x-powered-by");
 
+// Security headers
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -42,8 +44,10 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// CORS
 app.use(corsMiddleware);
 
+// HTTP method validation
 app.use((req: Request, res: Response, next: NextFunction) => {
   const allowedMethods = ["GET", "POST", "DELETE", "OPTIONS"];
 
@@ -60,6 +64,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// JSON body parser
 app.use(
   express.json({
     limit: "16kb",
@@ -67,8 +72,12 @@ app.use(
   }),
 );
 
+// Content type validation
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (!req.is("application/json") && ["POST", "PUT", "PATCH"].includes(req.method)) {
+  if (
+    !req.is("application/json") &&
+    ["POST", "PUT", "PATCH"].includes(req.method)
+  ) {
     sendError(
       res,
       415,
@@ -81,6 +90,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// Client ID validation
 app.use((req: Request, res: Response, next: NextFunction) => {
   const clientId = req.header("x-lumi-client-id");
 
@@ -102,6 +112,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// Session ID validation
 app.use((req: Request, res: Response, next: NextFunction) => {
   const sessionId = req.header("x-lumi-session-id");
 
@@ -134,10 +145,10 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-// Health endpoints remain accessible during shutdown.
+// Health endpoints remain accessible during shutdown
 app.use("/v1/health", healthRoutes);
 
-// Reject new API work while shutting down.
+// Reject new API work during shutdown
 app.use("/v1", shutdownGuard);
 
 // API routes
@@ -155,7 +166,7 @@ app.use((req: Request, res: Response) => {
   );
 });
 
-// Error handler
+// Central error handler
 app.use(
   (
     error: unknown,
@@ -194,7 +205,10 @@ app.use(
       return;
     }
 
-    console.error("[LUMI] Unhandled request error:", error);
+    console.error(
+      "[LUMI] Unhandled request error:",
+      error,
+    );
 
     sendError(
       res,
@@ -205,8 +219,13 @@ app.use(
   },
 );
 
+// Start HTTP server
 const server = app.listen(PORT, () => {
-  console.info(`[LUMI] Backend listening on port ${PORT}`);
+  console.info(
+    `[LUMI] Backend listening on port ${PORT}`,
+  );
 });
 
+// Register server lifecycle handlers
+registerServerErrorHandlers(server, PORT);
 registerGracefulShutdown(server);

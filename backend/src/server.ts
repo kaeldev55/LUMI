@@ -19,7 +19,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 const SESSION_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 app.disable("x-powered-by");
 
@@ -38,25 +38,22 @@ app.use((_req, res, next) => {
   next();
 });
 
-// CORS must run before method and request validation.
+// CORS must run before request validation.
 app.use(corsMiddleware);
 
-app.use(
-  express.json({
-    limit: "32kb",
-  }),
-);
+// Normalize request paths.
+function getRequestPath(path: string): string {
+  return path.replace(/\/+$/, "") || "/";
+}
 
 // Validate supported HTTP methods.
 app.use((req, res, next) => {
-  const path = req.path.replace(/\/+$/, "") || "/";
+  const path = getRequestPath(req.path);
   const method = req.method.toUpperCase();
 
   let allowedMethods: string[] | null = null;
 
-  if (path === "/") {
-    allowedMethods = ["GET", "HEAD"];
-  } else if (path === "/v1/health") {
+  if (path === "/" || path === "/v1/health") {
     allowedMethods = ["GET", "HEAD"];
   } else if (path === "/v1/chat") {
     allowedMethods = ["POST"];
@@ -93,14 +90,38 @@ app.use((req, res, next) => {
   next();
 });
 
-// Validate JSON request bodies.
+// Require JSON content type for endpoints with JSON bodies.
+app.use((req, res, next) => {
+  const path = getRequestPath(req.path);
+
+  const requiresJson =
+    req.method === "POST" &&
+    (path === "/v1/chat" || path === "/v1/context");
+
+  if (requiresJson && !req.is("application/json")) {
+    sendError(
+      res,
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      "This endpoint requires an application/json request body.",
+    );
+    return;
+  }
+
+  next();
+});
+
+// Parse JSON with a strict size limit.
+app.use(express.json({ limit: "32kb" }));
+
+// Validate JSON request body structure and fields.
 app.use((req, res, next) => {
   if (req.method !== "POST") {
     next();
     return;
   }
 
-  const path = req.path.replace(/\/+$/, "");
+  const path = getRequestPath(req.path);
 
   const allowedFields: Record<string, string[]> = {
     "/v1/chat": ["sessionId", "message"],
@@ -111,16 +132,6 @@ app.use((req, res, next) => {
 
   if (!allowedKeys) {
     next();
-    return;
-  }
-
-  if (!req.is("application/json")) {
-    sendError(
-      res,
-      415,
-      "UNSUPPORTED_MEDIA_TYPE",
-      "This endpoint requires an application/json request body.",
-    );
     return;
   }
 
@@ -158,86 +169,107 @@ app.use((req, res, next) => {
 });
 
 // Normalize and validate client identifiers.
-app.use(
-  ["/v1/chat", "/v1/session", "/v1/context"],
-  (req, res, next) => {
-    const clientId = req.header("x-lumi-client-id");
+app.use((req, res, next) => {
+  const path = getRequestPath(req.path);
 
-    if (typeof clientId !== "string") {
-      sendError(
-        res,
-        400,
-        "INVALID_CLIENT_ID",
-        "A valid LUMI client ID is required.",
-      );
-      return;
-    }
+  const isApiRequest =
+    path === "/v1/chat" ||
+    path === "/v1/session" ||
+    path.startsWith("/v1/session/") ||
+    path === "/v1/context" ||
+    path.startsWith("/v1/context/");
 
-    const normalizedClientId = clientId.trim();
-
-    if (
-      normalizedClientId.length === 0 ||
-      normalizedClientId.length > 128
-    ) {
-      sendError(
-        res,
-        400,
-        "INVALID_CLIENT_ID",
-        "Client ID must contain 1 to 128 characters.",
-      );
-      return;
-    }
-
-    req.headers["x-lumi-client-id"] = normalizedClientId;
-
+  if (!isApiRequest) {
     next();
-  },
-);
+    return;
+  }
 
-// Validate session IDs consistently.
-app.use(
-  ["/v1/chat", "/v1/session", "/v1/context"],
-  (req, res, next) => {
-    let sessionId: unknown;
+  const clientId = req.header("x-lumi-client-id");
 
-    if (
-      req.method === "POST" &&
-      (req.path === "/" || req.path === "")
-    ) {
-      // Creating a session does not require an existing session ID.
+  if (typeof clientId !== "string") {
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "A valid LUMI client ID is required.",
+    );
+    return;
+  }
+
+  const normalizedClientId = clientId.trim();
+
+  if (
+    normalizedClientId.length === 0 ||
+    normalizedClientId.length > 128
+  ) {
+    sendError(
+      res,
+      400,
+      "INVALID_CLIENT_ID",
+      "Client ID must contain 1 to 128 characters.",
+    );
+    return;
+  }
+
+  req.headers["x-lumi-client-id"] = normalizedClientId;
+
+  next();
+});
+
+// Validate session IDs using the full application request path.
+app.use((req, res, next) => {
+  const path = getRequestPath(req.path);
+  const method = req.method.toUpperCase();
+
+  let sessionId: unknown;
+
+  // Creating a session does not require an existing session ID.
+  if (method === "POST" && path === "/v1/session") {
+    next();
+    return;
+  }
+
+  // Chat and context creation must reference a valid UUID.
+  if (
+    method === "POST" &&
+    (path === "/v1/chat" || path === "/v1/context")
+  ) {
+    sessionId = req.body?.sessionId;
+  } else if (
+    method === "GET" ||
+    method === "HEAD" ||
+    method === "DELETE"
+  ) {
+    const match = path.match(
+      /^\/v1\/(?:session|context)\/([^/]+)$/,
+    );
+
+    if (!match) {
       next();
       return;
     }
 
-    if (req.method === "POST") {
-      sessionId = req.body?.sessionId;
-    } else if (
-      req.method === "GET" ||
-      req.method === "DELETE"
-    ) {
-      const segments = req.path.split("/").filter(Boolean);
-      sessionId = segments[segments.length - 1];
-    } else {
-      next();
-      return;
-    }
-
-    if (
-      typeof sessionId !== "string" ||
-      !SESSION_ID_PATTERN.test(sessionId)
-    ) {
-      sendError(
-        res,
-        400,
-        "INVALID_SESSION_ID",
-        "Session ID must be a valid UUID v4.",
-      );
-      return;
-    }
-
+    sessionId = match[1];
+  } else {
     next();
-  },
-);
+    return;
+  }
+
+  if (
+    typeof sessionId !== "string" ||
+    !SESSION_ID_PATTERN.test(sessionId)
+  ) {
+    sendError(
+      res,
+      400,
+      "INVALID_SESSION_ID",
+      "Session ID must be a valid UUID v4.",
+    );
+    return;
+  }
+
+  next();
+});
 
 // API Routes.
 app.use("/v1/health", healthRoutes);

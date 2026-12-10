@@ -14,8 +14,11 @@ import sessionRoutes from "./api/session.routes.js";
 import contextRoutes from "./api/context.routes.js";
 
 import { sendError, sendSuccess } from "./api/response.js";
+
 import { corsMiddleware } from "./middleware/cors.middleware.js";
 import { shutdownGuard } from "./middleware/shutdown-guard.js";
+import { requestIdMiddleware } from "./middleware/request-id.middleware.js";
+import { requestLoggerMiddleware } from "./middleware/request-logger.middleware.js";
 
 import { registerGracefulShutdown } from "./lifecycle/graceful-shutdown.js";
 import { runStartupValidation } from "./lifecycle/startup.js";
@@ -44,6 +47,10 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
+
+// Request tracking
+app.use(requestIdMiddleware);
+app.use(requestLoggerMiddleware);
 
 // CORS
 app.use(corsMiddleware);

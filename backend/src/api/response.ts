@@ -1,120 +1,54 @@
 
 import type { Response } from "express";
 
-const ALLOWED_ERROR_DETAIL_KEYS = new Set([
-  "allowedMethods",
-  "retryAfterSeconds",
-  "user",
-  "global",
-  "requestsUsed",
-  "requestsRemaining",
-  "limit",
-]);
+export interface ApiSuccess<T> {
+  success: true;
+  data: T;
+}
 
-function sanitizeErrorDetails(
-  value: unknown,
-  depth = 0,
-): unknown {
-  if (depth > 2 || value === null || typeof value !== "object") {
-    return undefined;
-  }
-
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, 10)
-      .filter(
-        (item) =>
-          typeof item === "string" &&
-          item.length <= 100,
-      );
-  }
-
-  const prototype = Object.getPrototypeOf(value);
-
-  if (
-    prototype !== Object.prototype &&
-    prototype !== null
-  ) {
-    return undefined;
-  }
-
-  const result: Record<string, unknown> = {};
-
-  for (const [key, item] of Object.entries(value)) {
-    if (!ALLOWED_ERROR_DETAIL_KEYS.has(key)) {
-      continue;
-    }
-
-    if (
-      typeof item === "string" &&
-      item.length <= 100
-    ) {
-      result[key] = item;
-      continue;
-    }
-
-    if (
-      typeof item === "number" &&
-      Number.isFinite(item)
-    ) {
-      result[key] = item;
-      continue;
-    }
-
-    if (typeof item === "boolean" || item === null) {
-      result[key] = item;
-      continue;
-    }
-
-    if (
-      typeof item === "object" &&
-      item !== null
-    ) {
-      const sanitized = sanitizeErrorDetails(
-        item,
-        depth + 1,
-      );
-
-      if (sanitized !== undefined) {
-        result[key] = sanitized;
-      }
-    }
-  }
-
-  return result;
+export interface ApiError {
+  success: false;
+  error: {
+    code: string;
+    message: string;
+    details?: unknown;
+    requestId?: string;
+  };
 }
 
 export function sendSuccess<T>(
   res: Response,
-  status: number,
+  statusCode: number,
   data: T,
 ): void {
-  res.status(status).json({
+  const response: ApiSuccess<T> = {
     success: true,
     data,
-  });
+  };
+
+  res.status(statusCode).json(response);
 }
 
 export function sendError(
   res: Response,
-  status: number,
+  statusCode: number,
   code: string,
   message: string,
   details?: unknown,
 ): void {
-  const safeDetails =
-    details === undefined
-      ? undefined
-      : sanitizeErrorDetails(details);
+  const requestId = res.locals.requestId as
+    | string
+    | undefined;
 
-  res.status(status).json({
+  const response: ApiError = {
     success: false,
     error: {
       code,
       message,
-      ...(safeDetails === undefined
-        ? {}
-        : { details: safeDetails }),
+      ...(details !== undefined ? { details } : {}),
+      ...(requestId ? { requestId } : {}),
     },
-  });
+  };
+
+  res.status(statusCode).json(response);
 }

@@ -1,3 +1,5 @@
+import { lumiConfig } from "./config.js";
+
 export type LumiLogLevel =
   | "DEBUG"
   | "INFO"
@@ -19,24 +21,18 @@ const LEVEL_PRIORITY: Record<LumiLogLevel, number> = {
 };
 
 export class LumiLogger {
-  private minimumLevel: LumiLogLevel = "INFO";
-
   private readonly entries: LumiLogEntry[] = [];
-
-  private readonly maxEntries = 200;
-
-  setMinimumLevel(level: LumiLogLevel): void {
-    this.minimumLevel = level;
-  }
 
   log(
     level: LumiLogLevel,
     module: string,
     message: string
   ): void {
+    const minimumLevel = lumiConfig.get("logLevel");
+
     if (
       LEVEL_PRIORITY[level] <
-      LEVEL_PRIORITY[this.minimumLevel]
+      LEVEL_PRIORITY[minimumLevel]
     ) {
       return;
     }
@@ -50,7 +46,9 @@ export class LumiLogger {
 
     this.entries.push(entry);
 
-    if (this.entries.length > this.maxEntries) {
+    const maxEntries = lumiConfig.get("maxLogEntries");
+
+    while (this.entries.length > maxEntries) {
       this.entries.shift();
     }
 
@@ -61,15 +59,12 @@ export class LumiLogger {
       case "DEBUG":
         console.debug(formatted);
         break;
-
       case "INFO":
         console.info(formatted);
         break;
-
       case "WARN":
         console.warn(formatted);
         break;
-
       case "ERROR":
         console.error(formatted);
         break;

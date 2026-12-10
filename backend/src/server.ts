@@ -28,6 +28,52 @@ app.use(
   }),
 );
 
+// Validate supported HTTP methods.
+app.use((req, res, next) => {
+  const path = req.path.replace(/\/+$/, "") || "/";
+  const method = req.method.toUpperCase();
+
+  let allowedMethods: string[] | null = null;
+
+  if (path === "/") {
+    allowedMethods = ["GET", "HEAD"];
+  } else if (path === "/v1/health") {
+    allowedMethods = ["GET", "HEAD"];
+  } else if (path === "/v1/chat") {
+    allowedMethods = ["POST"];
+  } else if (
+    path === "/v1/session" ||
+    path === "/v1/context"
+  ) {
+    allowedMethods = ["POST"];
+  } else if (
+    /^\/v1\/session\/[^/]+$/.test(path) ||
+    /^\/v1\/context\/[^/]+$/.test(path)
+  ) {
+    allowedMethods = ["GET", "HEAD", "DELETE"];
+  }
+
+  if (!allowedMethods) {
+    next();
+    return;
+  }
+
+  if (!allowedMethods.includes(method)) {
+    res.setHeader("Allow", allowedMethods.join(", "));
+
+    sendError(
+      res,
+      405,
+      "METHOD_NOT_ALLOWED",
+      "The HTTP method is not supported for this endpoint.",
+      { allowedMethods },
+    );
+    return;
+  }
+
+  next();
+});
+
 // Validate JSON request bodies.
 app.use((req, res, next) => {
   if (req.method !== "POST") {
@@ -129,7 +175,7 @@ app.use(
   },
 );
 
-// Validate session IDs consistently across API endpoints.
+// Validate session IDs consistently.
 app.use(
   ["/v1/chat", "/v1/session", "/v1/context"],
   (req, res, next) => {
@@ -139,7 +185,6 @@ app.use(
       req.method === "POST" &&
       (req.path === "/" || req.path === "")
     ) {
-      // Session creation does not require an existing session ID.
       next();
       return;
     }

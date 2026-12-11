@@ -3,6 +3,10 @@ import {
   InterfaceController
 } from "./interface-controller.js";
 
+import {
+  LocalChatResponder
+} from "./local-chat-responder.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -77,13 +81,16 @@ const MAX_MESSAGE_PREVIEW_LENGTH = 180;
 export class InterfaceRenderer {
   private readonly controller: InterfaceController;
   private readonly presenter: DialogPresenter;
+  private readonly localResponder: LocalChatResponder;
 
   constructor(
     controller: InterfaceController,
-    presenter: DialogPresenter
+    presenter: DialogPresenter,
+    localResponder: LocalChatResponder = new LocalChatResponder()
   ) {
     this.controller = controller;
     this.presenter = presenter;
+    this.localResponder = localResponder;
   }
 
   async render(
@@ -140,14 +147,20 @@ export class InterfaceRenderer {
               `Message is too long. Maximum length: ${INTERFACE_LIMITS.composerLength} characters.`
             );
 
+            transitions++;
             continue;
           }
 
           this.controller.setComposerText(message);
-          this.controller.sendMessage();
 
-          this.controller.addSystemMessage(
-            "Message received. AI connection is not connected yet."
+          const userMessage =
+            this.controller.sendMessage();
+
+          const localResponse =
+            this.localResponder.respond(userMessage.text);
+
+          this.controller.addAssistantMessage(
+            localResponse.text
           );
 
           transitions++;
@@ -390,21 +403,31 @@ export class InterfaceRenderer {
     }>
   ): string {
     if (messages.length === 0) {
-      return "LUMI is ready.\n\nType a message below to start.";
+      return [
+        "LUMI LOCAL CHAT",
+        "",
+        "Local Mode is active.",
+        "Send a message to begin."
+      ].join("\n");
     }
 
-    return messages
-      .slice(-MAX_CHAT_PREVIEW)
-      .map(message => {
-        const role = message.role.toUpperCase();
+    return [
+      "CONVERSATION",
+      "",
+      ...messages
+        .slice(-MAX_CHAT_PREVIEW)
+        .map(message => {
+          const role = message.role.toUpperCase();
 
-        const text = message.text
-          .replace(/\s+/g, " ")
-          .slice(0, MAX_MESSAGE_PREVIEW_LENGTH);
+          const text = message.text
+            .replace(/\s+/g, " ")
+            .slice(0, MAX_MESSAGE_PREVIEW_LENGTH);
 
-        return `${role}: ${text}`;
-      })
-      .join("\n\n");
+          return `${role}:\n${text}`;
+        }),
+      "",
+      "MODE: LOCAL"
+    ].join("\n\n");
   }
 
   private resolveAction(

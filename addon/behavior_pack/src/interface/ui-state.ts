@@ -21,6 +21,22 @@ const VALID_BUTTON_SIZES: FloatingButtonSize[] = [
   "large"
 ];
 
+function createDefaultPreferences(): InterfacePreferences {
+  return {
+    floatingButtonVisible: true,
+    floatingButtonLocked: false,
+    floatingButtonSize: "standard",
+    floatingButtonOpacity: 1,
+    floatingButtonGlow: true,
+    floatingButtonPosition: {
+      x: 0.92,
+      y: 0.5
+    },
+    systemNotifications: true,
+    actionConfirmations: true
+  };
+}
+
 function clonePreferences(
   preferences: InterfacePreferences
 ): InterfacePreferences {
@@ -38,17 +54,8 @@ export class InterfaceStateManager {
   private composerText = "";
   private revision = 0;
 
-  private preferences: InterfacePreferences = {
-    floatingButtonVisible: true,
-    floatingButtonLocked: false,
-    floatingButtonSize: "standard",
-    floatingButtonOpacity: 1,
-    floatingButtonGlow: true,
-    floatingButtonPosition: {
-      x: 0.92,
-      y: 0.5
-    }
-  };
+  private preferences: InterfacePreferences =
+    createDefaultPreferences();
 
   open(screen: InterfaceScreen = "home"): void {
     this.validateScreen(screen);
@@ -86,7 +93,9 @@ export class InterfaceStateManager {
     }
 
     if (value.length > INTERFACE_LIMITS.composerLength) {
-      throw new Error("Composer text exceeds the maximum length.");
+      throw new Error(
+        "Composer text exceeds the maximum length."
+      );
     }
 
     this.composerText = value;
@@ -177,6 +186,21 @@ export class InterfaceStateManager {
       y: 0.5
     };
 
+    this.revision++;
+  }
+
+  setSystemNotifications(enabled: boolean): void {
+    this.preferences.systemNotifications = enabled;
+    this.revision++;
+  }
+
+  setActionConfirmations(enabled: boolean): void {
+    this.preferences.actionConfirmations = enabled;
+    this.revision++;
+  }
+
+  resetSettings(): void {
+    this.preferences = createDefaultPreferences();
     this.revision++;
   }
 

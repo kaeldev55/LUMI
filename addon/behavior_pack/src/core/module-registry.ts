@@ -72,6 +72,26 @@ export class ModuleRegistry {
     });
   }
 
+  private collectResourceErrors(
+    resources: ModuleResourceManager
+  ): void {
+    const errors = resources.getCleanupErrors();
+
+    for (const error of errors) {
+      const alreadyRecorded = this.lifecycleErrors.some(
+        existing =>
+          existing.type === error.type &&
+          existing.moduleId === error.moduleId &&
+          existing.message === error.message &&
+          existing.timestamp === error.timestamp
+      );
+
+      if (!alreadyRecorded) {
+        this.lifecycleErrors.push({ ...error });
+      }
+    }
+  }
+
   register(module: LumiModule): void {
     if (this.lifecycleState !== "idle") {
       throw new Error(
@@ -184,6 +204,7 @@ export class ModuleRegistry {
           );
 
           record.resources.cleanup();
+          this.collectResourceErrors(record.resources);
 
           console.error(
             `[LUMI] Module initialization failed: ${module.id}`,
@@ -254,11 +275,8 @@ export class ModuleRegistry {
           record.error
         );
       } finally {
-        const cleanupErrors = record.resources.cleanup();
-
-        for (const cleanupError of cleanupErrors) {
-          this.lifecycleErrors.push(cleanupError);
-        }
+        record.resources.cleanup();
+        this.collectResourceErrors(record.resources);
 
         record.status = "stopped";
       }

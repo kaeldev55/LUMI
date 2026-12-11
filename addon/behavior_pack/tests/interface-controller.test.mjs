@@ -52,6 +52,22 @@ test("Controller rejects empty messages", () => {
   );
 });
 
+test("Controller rejects sending while closed", () => {
+  const controller = new InterfaceController();
+
+  controller.setComposerText("Hello");
+
+  assert.throws(
+    () => controller.sendMessage(),
+    /interface is closed/
+  );
+
+  assert.equal(
+    controller.getViewModel().messageCount,
+    0
+  );
+});
+
 test("Controller exposes assistant and system messages", () => {
   const controller = new InterfaceController();
 
@@ -85,6 +101,7 @@ test("View model reports whether a message can be sent", () => {
     false
   );
 
+  controller.open("chat");
   controller.setComposerText("Hi");
 
   assert.equal(

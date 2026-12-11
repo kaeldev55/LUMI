@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -13,14 +14,14 @@ import {
   createRuntimeCapabilityChecks
 } from "../scripts/platform/runtime-checks.js";
 
-test("Runtime detector marks detected APIs as available", () => {
+test("Runtime detector marks explicitly detected capabilities as available", () => {
   const registry = createDefaultCapabilityRegistry();
   const detector = new RuntimeCapabilityDetector(registry);
 
   const results = detector.detect([
     {
       id: "player.read",
-      description: "Player API detected.",
+      description: "Player integration verified.",
       probe: () => true
     }
   ]);
@@ -29,19 +30,22 @@ test("Runtime detector marks detected APIs as available", () => {
   assert.equal(registry.isAvailable("player.read"), true);
 });
 
-test("Runtime detector marks missing APIs as unavailable", () => {
+test("Runtime detector marks explicitly missing capabilities as unavailable", () => {
   const registry = createDefaultCapabilityRegistry();
   const detector = new RuntimeCapabilityDetector(registry);
 
   detector.detect([
     {
       id: "player.read",
-      description: "Player API detected.",
+      description: "Player integration verified.",
       probe: () => false
     }
   ]);
 
-  assert.equal(registry.get("player.read").status, "unavailable");
+  assert.equal(
+    registry.get("player.read").status,
+    "unavailable"
+  );
 });
 
 test("Runtime detector handles probe exceptions safely", () => {
@@ -51,7 +55,7 @@ test("Runtime detector handles probe exceptions safely", () => {
   const results = detector.detect([
     {
       id: "world.read",
-      description: "World API detected.",
+      description: "World integration verified.",
       probe: () => {
         throw new Error("Probe failure");
       }
@@ -60,7 +64,10 @@ test("Runtime detector handles probe exceptions safely", () => {
 
   assert.equal(results[0].available, false);
   assert.match(results[0].reason, /failed safely/);
-  assert.equal(registry.get("world.read").status, "unavailable");
+  assert.equal(
+    registry.get("world.read").status,
+    "unavailable"
+  );
 });
 
 test("Runtime detector preserves capabilities it does not inspect", () => {
@@ -69,17 +76,29 @@ test("Runtime detector preserves capabilities it does not inspect", () => {
 
   detector.detect([
     {
-      id: "player.read",
-      description: "Player API detected.",
+      id: "world.events",
+      description: "World events detected.",
       probe: () => true
     }
   ]);
 
-  assert.equal(registry.get("navigation").status, "unverified");
-  assert.equal(registry.get("cloud.transport").status, "unavailable");
+  assert.equal(
+    registry.get("player.read").status,
+    "unverified"
+  );
+
+  assert.equal(
+    registry.get("world.read").status,
+    "unverified"
+  );
+
+  assert.equal(
+    registry.get("cloud.transport").status,
+    "unavailable"
+  );
 });
 
-test("Runtime checks detect available Minecraft API surfaces", () => {
+test("Runtime checks only verify the world lifecycle event surface", () => {
   const checks = createRuntimeCapabilityChecks({
     afterEvents: {
       worldLoad: {}
@@ -88,13 +107,14 @@ test("Runtime checks detect available Minecraft API surfaces", () => {
     getDimension: () => ({})
   });
 
-  assert.equal(checks.length, 3);
-  assert.equal(checks.every(check => check.probe()), true);
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].id, "world.events");
+  assert.equal(checks[0].probe(), true);
 });
 
-test("Runtime checks detect missing Minecraft API surfaces", () => {
+test("Runtime checks reject a missing world lifecycle event surface", () => {
   const checks = createRuntimeCapabilityChecks({});
 
-  assert.equal(checks.length, 3);
-  assert.equal(checks.every(check => check.probe()), false);
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].probe(), false);
 });

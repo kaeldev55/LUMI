@@ -1,0 +1,97 @@
+
+name: Build LUMI Minecraft Addon
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "addon/**"
+      - ".github/workflows/build-mcaddon.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-mcaddon:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Synchronize Lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build Behavior Pack
+        run: npm run build --workspace=@lumi/behavior-pack
+
+      - name: Validate Pack Files
+        shell: bash
+        run: |
+          test -f addon/behavior_pack/manifest.json
+          test -f addon/behavior_pack/scripts/main.js
+          test -f addon/resource_pack/manifest.json
+
+          node -e "
+            const fs = require('fs');
+            for (const file of [
+              'addon/behavior_pack/manifest.json',
+              'addon/resource_pack/manifest.json'
+            ]) {
+              JSON.parse(fs.readFileSync(file, 'utf8'));
+            }
+          "
+
+      - name: Package Minecraft Packs
+        shell: bash
+        run: |
+          mkdir -p dist/behavior_pack
+          mkdir -p dist/resource_pack
+          mkdir -p dist/bundle
+
+          cp addon/behavior_pack/manifest.json dist/behavior_pack/
+          cp -R addon/behavior_pack/scripts dist/behavior_pack/
+
+          cp -R addon/resource_pack/. dist/resource_pack/
+
+          (
+            cd dist/behavior_pack
+            zip -qr ../LUMI-Behavior-Pack.mcpack .
+          )
+
+          (
+            cd dist/resource_pack
+            zip -qr ../LUMI-Resource-Pack.mcpack .
+          )
+
+          cp dist/LUMI-Behavior-Pack.mcpack dist/bundle/
+          cp dist/LUMI-Resource-Pack.mcpack dist/bundle/
+
+          (
+            cd dist/bundle
+            zip -qr ../LUMI-0.1.0.mcaddon .
+          )
+
+          test -s dist/LUMI-0.1.0.mcaddon
+
+      - name: Upload Minecraft Addon
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUMI-Minecraft-Addon
+          path: dist/LUMI-0.1.0.mcaddon
+          if-no-files-found: error
+          retention-days: 14
+          

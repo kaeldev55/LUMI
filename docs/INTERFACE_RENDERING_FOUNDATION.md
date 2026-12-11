@@ -1,9 +1,9 @@
 
 # LUMI Interface Rendering Foundation
 
-Version: 0.1.0
+Version: 0.2.0
 
-Status: Source implementation prepared
+Status: Implemented and Android UI launch verified
 
 ## Purpose
 
@@ -26,7 +26,10 @@ InterfaceRenderer
 DialogPresenter
         |
         v
-Platform-specific UI implementation
+MinecraftUIDialogAdapter
+        |
+        v
+Minecraft ActionFormData / ModalFormData
 
 ## Current screens
 
@@ -41,45 +44,66 @@ Platform-specific UI implementation
 - Generate a dialog definition for the active screen.
 - Process button selections.
 - Navigate between screens.
-- Close the interface when the player cancels.
+- Handle cancellation.
 - Handle invalid selections and presentation errors.
 - Limit automatic screen transitions.
+- Validate chat input.
+- Process local chat commands.
+- Display session chat history.
+- Display available player information.
+- Manage session interface preferences.
 
-## Platform boundary
+## Platform integration
 
 The renderer does not import Minecraft-specific UI modules.
 
-A platform adapter must implement DialogPresenter.
+MinecraftUIDialogAdapter implements DialogPresenter using
+the Minecraft server-ui forms.
 
-This allows tests to run without a Minecraft runtime and prevents
-the interface logic from depending directly on a specific UI API.
+ActionFormData is used for navigation menus.
+
+ModalFormData is used for chat text input.
+
+MinecraftPlayerInteractionSource listens for the
+lumi:open script event from a player.
+
+InterfaceRuntime manages interaction lifecycle and prevents
+duplicate active interactions for the same player.
+
+## Verified behavior
+
+- [x] Renderer independent from Minecraft UI imports.
+- [x] Home, Chat, World, and Settings screens.
+- [x] Screen navigation.
+- [x] Cancellation handling.
+- [x] Invalid selection handling.
+- [x] Mock-based renderer tests.
+- [x] Action form adapter.
+- [x] Modal form adapter.
+- [x] Script event interaction source.
+- [x] Runtime lifecycle tests.
+- [x] Android Minecraft UI successfully opened using /scriptevent lumi:open.
 
 ## Current limitations
 
-- No floating overlay.
-- No draggable button.
-- No live chat text input.
-- No live world information rendering.
+- No native floating overlay.
+- No draggable floating button.
 - No persistent UI settings.
-- No direct Minecraft dialog adapter yet.
-- No Android in-game validation.
+- No cloud AI connection.
+- Local chat uses predefined responses.
+- World information is limited to data exposed by the current runtime integration.
+- Full Android gameplay interaction testing remains necessary.
 
-## Minecraft UI compatibility
+## Platform boundary
 
-The official @minecraft/server-ui module provides dialog-based
-forms such as ActionFormData and ModalFormData.
+Minecraft dialog forms are not equivalent to a floating overlay.
 
-These forms are not equivalent to a floating overlay.
+The current implementation intentionally uses supported dialog forms
+instead of claiming unsupported overlay behavior.
 
-The exact module version and minimum supported Minecraft version
-must be validated before adding the dependency to the manifest.
+## Next integration work
 
-## Completion criteria
-
-- Renderer is independent from Minecraft-specific UI imports.
-- Screen definitions are generated from controller state.
-- Navigation and cancellation are handled.
-- Invalid selections are rejected.
-- Rendering behavior has mock-based test coverage.
-- Platform adapter remains a separate integration task.
-- 
+- Connect more live player data.
+- Expand world information.
+- Connect local action execution.
+- Design the cloud transport boundary separately.

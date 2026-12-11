@@ -11,6 +11,10 @@ import {
   formatChatHistory
 } from "./chat-history-formatter.js";
 
+import {
+  validateChatInput
+} from "./chat-input-validator.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -77,12 +81,6 @@ type RenderAction =
   | "toggle-notifications"
   | "toggle-confirmations"
   | "reset-settings";
-
-type ChatCommand =
-  | "help"
-  | "clear"
-  | "back"
-  | "unknown";
 
 const MAX_TRANSITIONS = 12;
 const MAX_CHAT_PREVIEW = 6;
@@ -156,66 +154,58 @@ export class InterfaceRenderer {
           view.snapshot.activeScreen === "chat" &&
           response.submitted === true
         ) {
-          const message = (
-            response.textValue ?? ""
-          ).trim();
-
-          if (message.length === 0) {
-            transitions++;
-            continue;
-          }
-
-          if (
-            message.length >
+          const validation = validateChatInput(
+            response.textValue,
             INTERFACE_LIMITS.composerLength
-          ) {
+          );
+
+          if (validation.kind === "empty") {
+            transitions++;
+            continue;
+          }
+
+          if (validation.kind === "invalid-type") {
             this.controller.addSystemMessage(
-              `Message is too long. Maximum length: ${INTERFACE_LIMITS.composerLength} characters.`
+              "Invalid message input. Please enter text and try again."
             );
 
             transitions++;
             continue;
           }
 
-          const command = this.resolveChatCommand(message);
-
-          if (command === "help") {
-            this.controller.addAssistantMessage(
-              CHAT_HELP_TEXT
-            );
-
-            transitions++;
-            continue;
-          }
-
-          if (command === "clear") {
-            this.controller.clearChat();
-
+          if (validation.kind === "too-long") {
             this.controller.addSystemMessage(
-              "Chat history cleared."
+              `Message is too long (${validation.actualLength}/${validation.maxLength} characters).`
             );
 
             transitions++;
             continue;
           }
 
-          if (command === "back") {
-            this.controller.navigate("home");
+          if (validation.kind === "command") {
+            if (validation.command === "help") {
+              this.controller.addAssistantMessage(
+                CHAT_HELP_TEXT
+              );
+            } else if (validation.command === "clear") {
+              this.controller.clearChat();
+
+              this.controller.addSystemMessage(
+                "Chat history cleared."
+              );
+            } else if (validation.command === "back") {
+              this.controller.navigate("home");
+            } else {
+              this.controller.addSystemMessage(
+                "Unknown chat command. Type /help to see available commands."
+              );
+            }
 
             transitions++;
             continue;
           }
 
-          if (command === "unknown") {
-            this.controller.addSystemMessage(
-              "Unknown chat command. Type /help to see available commands."
-            );
-
-            transitions++;
-            continue;
-          }
-
-          this.controller.setComposerText(message);
+          this.controller.setComposerText(validation.text);
 
           const userMessage =
             this.controller.sendMessage();
@@ -292,31 +282,6 @@ export class InterfaceRenderer {
           ? error.message
           : "Unknown rendering error."
       };
-    }
-  }
-
-  private resolveChatCommand(
-    message: string
-  ): ChatCommand | undefined {
-    if (!message.startsWith("/")) {
-      return undefined;
-    }
-
-    const normalized = message.toLowerCase();
-
-    switch (normalized) {
-      case "/help":
-        return "help";
-
-      case "/clear":
-        return "clear";
-
-      case "/back":
-      case "/home":
-        return "back";
-
-      default:
-        return "unknown";
     }
   }
 

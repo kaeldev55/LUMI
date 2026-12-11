@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -6,14 +7,16 @@ import {
 } from "../scripts/interface/minecraft-ui-adapter.js";
 
 class MockModalForm {
-  constructor(response) {
-    this.response = response;
-    this.titleValue = "";
-    this.labelValue = "";
-    this.textFieldValue = undefined;
-    this.submitButtonValue = "";
-    this.shownTo = undefined;
-  }
+  response = {
+    canceled: false,
+    formValues: ["Halo LUMI"]
+  };
+
+  titleValue = "";
+  labelValue = "";
+  textFieldValue = undefined;
+  submitLabel = "";
+  shownTo = undefined;
 
   title(value) {
     this.titleValue = value;
@@ -26,16 +29,12 @@ class MockModalForm {
   }
 
   textField(label, placeholder) {
-    this.textFieldValue = {
-      label,
-      placeholder
-    };
-
+    this.textFieldValue = { label, placeholder };
     return this;
   }
 
   submitButton(value) {
-    this.submitButtonValue = value;
+    this.submitLabel = value;
     return this;
   }
 
@@ -45,120 +44,77 @@ class MockModalForm {
   }
 }
 
-class MockUIFactory {
-  constructor(response) {
-    this.response = response;
-    this.modalForm = undefined;
-    this.actionFormCreated = 0;
+function createAdapter(response) {
+  const modal = new MockModalForm();
+
+  if (response) {
+    modal.response = response;
   }
 
-  createActionForm() {
-    this.actionFormCreated++;
-    throw new Error("Action form should not be created.");
-  }
+  const adapter = new MinecraftUIDialogAdapter({
+    createActionForm() {
+      throw new Error("Action form should not be used.");
+    },
+    createModalForm() {
+      return modal;
+    }
+  });
 
-  createModalForm() {
-    this.modalForm = new MockModalForm(
-      this.response
-    );
-
-    return this.modalForm;
-  }
+  return { adapter, modal };
 }
 
 const definition = {
   title: "LUMI | Chat",
-  body: "Enter your message.",
+  body: "Write your message.",
   buttons: [],
   textInput: {
     label: "Message",
-    placeholder: "Ask LUMI anything...",
+    placeholder: "Type here...",
     submitLabel: "Send"
   }
 };
 
-test("adapter creates a modal text input", async () => {
-  const factory = new MockUIFactory({
-    canceled: false,
-    formValues: ["Hello LUMI!"]
+test("modal adapter displays input and returns submitted text", async () => {
+  const { adapter, modal } = createAdapter();
+  const player = { name: "Tester" };
+
+  const result = await adapter.show(player, definition);
+
+  assert.equal(modal.titleValue, "LUMI | Chat");
+  assert.equal(modal.labelValue, "Write your message.");
+  assert.deepEqual(modal.textFieldValue, {
+    label: "Message",
+    placeholder: "Type here..."
   });
-
-  const adapter = new MinecraftUIDialogAdapter(factory);
-  const player = {
-    name: "Tester"
-  };
-
-  const result = await adapter.show(
-    player,
-    definition
-  );
-
-  assert.equal(
-    factory.modalForm.titleValue,
-    "LUMI | Chat"
-  );
-
-  assert.equal(
-    factory.modalForm.labelValue,
-    "Enter your message."
-  );
-
-  assert.deepEqual(
-    factory.modalForm.textFieldValue,
-    {
-      label: "Message",
-      placeholder: "Ask LUMI anything..."
-    }
-  );
-
-  assert.equal(
-    factory.modalForm.submitButtonValue,
-    "Send"
-  );
-
-  assert.equal(
-    factory.modalForm.shownTo,
-    player
-  );
+  assert.equal(modal.submitLabel, "Send");
+  assert.equal(modal.shownTo, player);
 
   assert.deepEqual(result, {
     canceled: false,
     submitted: true,
-    textValue: "Hello LUMI!"
+    textValue: "Halo LUMI"
   });
-
-  assert.equal(factory.actionFormCreated, 0);
 });
 
-test("adapter preserves canceled modal responses", async () => {
-  const factory = new MockUIFactory({
+test("modal adapter preserves canceled response", async () => {
+  const { adapter } = createAdapter({
     canceled: true
   });
 
-  const adapter = new MinecraftUIDialogAdapter(factory);
-
-  const result = await adapter.show(
-    {},
-    definition
-  );
+  const result = await adapter.show({}, definition);
 
   assert.deepEqual(result, {
     canceled: true
   });
 });
 
-test("adapter handles missing modal input value", async () => {
-  const factory = new MockUIFactory({
+test("modal adapter safely handles non-string input", async () => {
+  const { adapter } = createAdapter({
     canceled: false,
-    formValues: []
+    formValues: [42]
   });
 
-  const adapter = new MinecraftUIDialogAdapter(factory);
-
-  const result = await adapter.show(
-    {},
-    definition
-  );
+  const result = await adapter.show({}, definition);
 
   assert.deepEqual(result, {
     canceled: false,
@@ -167,23 +123,15 @@ test("adapter handles missing modal input value", async () => {
   });
 });
 
-test("adapter rejects invalid modal input definitions", async () => {
-  const factory = new MockUIFactory({});
-  const adapter = new MinecraftUIDialogAdapter(factory);
+test("modal adapter rejects missing modal factory", async () => {
+  const adapter = new MinecraftUIDialogAdapter({
+    createActionForm() {
+      throw new Error("Unexpected action form.");
+    }
+  });
 
   await assert.rejects(
-    adapter.show({}, {
-      title: "LUMI",
-      body: "Test",
-      buttons: [],
-      textInput: {
-        label: "",
-        placeholder: "Type here",
-        submitLabel: "Send"
-      }
-    }),
-    /invalid minecraft text input definition/i
+    adapter.show({}, definition),
+    /modal form factory is unavailable/i
   );
-
-  assert.equal(factory.modalForm, undefined);
 });

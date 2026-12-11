@@ -63,6 +63,13 @@ interface RuntimePlayerData {
   };
 }
 
+type RenderAction =
+  | InterfaceScreen
+  | "close"
+  | "toggle-notifications"
+  | "toggle-confirmations"
+  | "reset-settings";
+
 const MAX_TRANSITIONS = 12;
 const MAX_CHAT_PREVIEW = 6;
 const MAX_MESSAGE_PREVIEW_LENGTH = 180;
@@ -143,6 +150,7 @@ export class InterfaceRenderer {
             "Message received. AI connection is not connected yet."
           );
 
+          transitions++;
           continue;
         }
 
@@ -170,7 +178,22 @@ export class InterfaceRenderer {
           };
         }
 
-        this.controller.navigate(action);
+        if (action === "toggle-notifications") {
+          const current =
+            view.snapshot.preferences.systemNotifications;
+
+          this.controller.setSystemNotifications(!current);
+        } else if (action === "toggle-confirmations") {
+          const current =
+            view.snapshot.preferences.actionConfirmations;
+
+          this.controller.setActionConfirmations(!current);
+        } else if (action === "reset-settings") {
+          this.controller.resetSettings();
+        } else {
+          this.controller.navigate(action);
+        }
+
         transitions++;
       }
 
@@ -207,7 +230,8 @@ export class InterfaceRenderer {
       case "home":
         return {
           title: "LUMI",
-          body: "Your Minecraft assistant.\n\nChoose a section to continue.",
+          body:
+            "Your Minecraft assistant.\n\nChoose a section to continue.",
           buttons: [
             "Chat",
             "World",
@@ -237,15 +261,32 @@ export class InterfaceRenderer {
           ]
         };
 
-      case "settings":
+      case "settings": {
+        const preferences =
+          this.controller.getViewModel().snapshot.preferences;
+
         return {
           title: "LUMI | Settings",
-          body:
-            "Interface settings foundation is ready.\n\nVisual preferences will be connected in a later stage.",
+          body: [
+            "SESSION SETTINGS",
+            "",
+            `System notifications: ${
+              preferences.systemNotifications ? "ON" : "OFF"
+            }`,
+            `Action confirmations: ${
+              preferences.actionConfirmations ? "ON" : "OFF"
+            }`,
+            "",
+            "Changes apply to this session only."
+          ].join("\n"),
           buttons: [
+            `Toggle system notifications (${preferences.systemNotifications ? "ON" : "OFF"})`,
+            `Toggle action confirmations (${preferences.actionConfirmations ? "ON" : "OFF"})`,
+            "Reset settings",
             "Back to Home"
           ]
         };
+      }
     }
   }
 
@@ -275,14 +316,28 @@ export class InterfaceRenderer {
     const location = data.location;
     const dimensionId = data.dimension?.id;
 
+    const x =
+      typeof location?.x === "number" &&
+      Number.isFinite(location.x)
+        ? location.x
+        : undefined;
+
+    const y =
+      typeof location?.y === "number" &&
+      Number.isFinite(location.y)
+        ? location.y
+        : undefined;
+
+    const z =
+      typeof location?.z === "number" &&
+      Number.isFinite(location.z)
+        ? location.z
+        : undefined;
+
     const validPosition =
-      location !== undefined &&
-      typeof location.x === "number" &&
-      Number.isFinite(location.x) &&
-      typeof location.y === "number" &&
-      Number.isFinite(location.y) &&
-      typeof location.z === "number" &&
-      Number.isFinite(location.z);
+      x !== undefined &&
+      y !== undefined &&
+      z !== undefined;
 
     const validDimension =
       typeof dimensionId === "string" &&
@@ -297,9 +352,9 @@ export class InterfaceRenderer {
     if (validPosition) {
       lines.push(
         "POSITION",
-        `X: ${location.x!.toFixed(2)}`,
-        `Y: ${location.y!.toFixed(2)}`,
-        `Z: ${location.z!.toFixed(2)}`,
+        `X: ${x.toFixed(2)}`,
+        `Y: ${y.toFixed(2)}`,
+        `Z: ${z.toFixed(2)}`,
         ""
       );
     } else {
@@ -338,11 +393,8 @@ export class InterfaceRenderer {
       return "LUMI is ready.\n\nType a message below to start.";
     }
 
-    const recentMessages = messages.slice(
-      -MAX_CHAT_PREVIEW
-    );
-
-    return recentMessages
+    return messages
+      .slice(-MAX_CHAT_PREVIEW)
       .map(message => {
         const role = message.role.toUpperCase();
 
@@ -358,7 +410,7 @@ export class InterfaceRenderer {
   private resolveAction(
     screen: InterfaceScreen,
     selection: number | undefined
-  ): InterfaceScreen | "close" | undefined {
+  ): RenderAction | undefined {
     if (
       selection === undefined ||
       !Number.isInteger(selection)
@@ -367,13 +419,22 @@ export class InterfaceRenderer {
     }
 
     if (screen === "home") {
-      const actions: Array<
-        InterfaceScreen | "close"
-      > = [
+      const actions: RenderAction[] = [
         "chat",
         "world",
         "settings",
         "close"
+      ];
+
+      return actions[selection];
+    }
+
+    if (screen === "settings") {
+      const actions: RenderAction[] = [
+        "toggle-notifications",
+        "toggle-confirmations",
+        "reset-settings",
+        "home"
       ];
 
       return actions[selection];

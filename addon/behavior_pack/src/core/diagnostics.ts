@@ -1,5 +1,6 @@
 
 import type { ModuleStatus } from "./module-registry.js";
+import type { LumiCoreState } from "./lumi-core.js";
 
 export interface ModuleDiagnostic {
   id: string;
@@ -8,15 +9,7 @@ export interface ModuleDiagnostic {
 }
 
 export interface LumiDiagnostics {
-  state:
-    | "idle"
-    | "starting"
-    | "ready"
-    | "partial"
-    | "failed"
-    | "stopping"
-    | "stopped";
-
+  state: LumiCoreState;
   totalModules: number;
   initializedModules: number;
   failedModules: number;
@@ -27,7 +20,7 @@ export interface LumiDiagnostics {
 }
 
 export function createDiagnostics(
-  state: LumiDiagnostics["state"],
+  state: LumiCoreState,
   modules: ModuleDiagnostic[]
 ): LumiDiagnostics {
   const initializedModules = modules.filter(

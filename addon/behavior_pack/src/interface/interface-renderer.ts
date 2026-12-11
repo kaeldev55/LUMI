@@ -51,6 +51,18 @@ export interface InterfaceRenderResult {
   error?: string;
 }
 
+interface RuntimePlayerData {
+  name?: unknown;
+  location?: {
+    x?: unknown;
+    y?: unknown;
+    z?: unknown;
+  };
+  dimension?: {
+    id?: unknown;
+  };
+}
+
 const MAX_TRANSITIONS = 12;
 const MAX_CHAT_PREVIEW = 6;
 const MAX_MESSAGE_PREVIEW_LENGTH = 180;
@@ -82,7 +94,8 @@ export class InterfaceRenderer {
 
         const definition = this.createDefinition(
           view.snapshot.activeScreen,
-          view.messages
+          view.messages,
+          player
         );
 
         const response = await this.presenter.show(
@@ -187,7 +200,8 @@ export class InterfaceRenderer {
     messages: ReadonlyArray<{
       role: string;
       text: string;
-    }>
+    }>,
+    player: unknown
   ): DialogFormDefinition {
     switch (screen) {
       case "home":
@@ -217,8 +231,7 @@ export class InterfaceRenderer {
       case "world":
         return {
           title: "LUMI | World",
-          body:
-            "World information will appear here when the corresponding runtime data source is connected.\n\nLive world data is not available through this renderer yet.",
+          body: this.createWorldPreview(player),
           buttons: [
             "Back to Home"
           ]
@@ -234,6 +247,85 @@ export class InterfaceRenderer {
           ]
         };
     }
+  }
+
+  private createWorldPreview(
+    player: unknown
+  ): string {
+    if (
+      typeof player !== "object" ||
+      player === null
+    ) {
+      return [
+        "PLAYER DATA",
+        "Status: Unavailable",
+        "",
+        "Minecraft did not provide player data to LUMI."
+      ].join("\n");
+    }
+
+    const data = player as RuntimePlayerData;
+
+    const name =
+      typeof data.name === "string" &&
+      data.name.trim().length > 0
+        ? data.name
+        : "Unknown";
+
+    const location = data.location;
+    const dimensionId = data.dimension?.id;
+
+    const validPosition =
+      location !== undefined &&
+      typeof location.x === "number" &&
+      Number.isFinite(location.x) &&
+      typeof location.y === "number" &&
+      Number.isFinite(location.y) &&
+      typeof location.z === "number" &&
+      Number.isFinite(location.z);
+
+    const validDimension =
+      typeof dimensionId === "string" &&
+      dimensionId.trim().length > 0;
+
+    const lines = [
+      "PLAYER DATA",
+      `Gamertag: ${name}`,
+      ""
+    ];
+
+    if (validPosition) {
+      lines.push(
+        "POSITION",
+        `X: ${location.x!.toFixed(2)}`,
+        `Y: ${location.y!.toFixed(2)}`,
+        `Z: ${location.z!.toFixed(2)}`,
+        ""
+      );
+    } else {
+      lines.push(
+        "POSITION",
+        "Coordinates: Unavailable",
+        ""
+      );
+    }
+
+    lines.push(
+      "WORLD",
+      `Dimension: ${
+        validDimension
+          ? dimensionId
+          : "Unavailable"
+      }`,
+      "",
+      `Data status: ${
+        validPosition && validDimension
+          ? "Live data received"
+          : "Partially available"
+      }`
+    );
+
+    return lines.join("\n");
   }
 
   private createChatPreview(

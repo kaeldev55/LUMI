@@ -22,15 +22,23 @@ export class ChatStore {
       throw new Error("Invalid chat message role.");
     }
 
-    if (typeof text !== "string" || text.trim().length === 0) {
+    if (
+      typeof text !== "string" ||
+      text.trim().length === 0
+    ) {
       throw new Error("Chat message cannot be empty.");
     }
 
     if (text.length > INTERFACE_LIMITS.messageLength) {
-      throw new Error("Chat message exceeds the maximum length.");
+      throw new Error(
+        "Chat message exceeds the maximum length."
+      );
     }
 
-    if (!Number.isFinite(timestamp) || timestamp < 0) {
+    if (
+      !Number.isFinite(timestamp) ||
+      timestamp < 0
+    ) {
       throw new Error("Invalid chat message timestamp.");
     }
 
@@ -77,6 +85,5 @@ export class ChatStore {
 
   clear(): void {
     this.messages = [];
-    this.nextId = 1;
   }
 }

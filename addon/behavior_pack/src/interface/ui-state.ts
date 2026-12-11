@@ -180,16 +180,6 @@ export class InterfaceStateManager {
     this.revision++;
   }
 
-  snapshot: InterfaceSnapshot = {
-    get isOpen() {
-      return false;
-    },
-    activeScreen: "home",
-    composerText: "",
-    preferences: clonePreferences(this.preferences),
-    revision: 0
-  };
-
   getSnapshot(): InterfaceSnapshot {
     return {
       isOpen: this.isOpen,

@@ -1,86 +1,93 @@
 
 # LUMI API Contract
 
-**Document:** 15A.6A  
-**Project:** LUMI | Minecraft AI Assistant  
-**Version:** 0.1.0  
-**Status:** Integration Specification  
-**API Prefix:** `/v1`
+> **Document:** 15A.7B  
+> **Project:** LUMI | Minecraft AI Assistant  
+> **Version:** 0.1.1  
+> **Status:** Corrected Implementation Reference  
+> **API Prefix:** `/v1`
 
 ---
 
 ## 1. Purpose
 
-This document defines the current HTTP API contract between LUMI clients and the LUMI Backend.
+This document describes the HTTP API currently implemented by the LUMI Backend.
 
-It establishes:
+It defines:
 
-- Available API endpoints.
-- HTTP methods and request paths.
-- Required headers.
-- Request payload structures.
-- Success response envelopes.
-- Error response envelopes.
-- Session and context ownership rules.
+- Available endpoints and HTTP methods.
+- Request headers and payloads.
+- Success and error response envelopes.
+- Session and world-context behavior.
+- Rate limits and daily quotas.
+- Current platform integration boundaries.
 
-This document describes the existing backend implementation. It does not imply that Minecraft Android currently has a validated cloud transport.
+This document does not claim that Minecraft Android has a validated cloud transport.
 
 ## 2. API Conventions
 
 ### Base URL
 
-The backend base URL depends on the deployment environment.
+The base URL depends on the backend deployment.
 
-Example:
+```text
+https://your-lumi-backend.example.com
+```
 
-`https://your-lumi-backend.example.com`
-
-The example domain is a placeholder, not an actual LUMI deployment address.
+This is a placeholder, not an active LUMI deployment.
 
 ### API Prefix
 
 All versioned endpoints use:
 
-`/v1`
+```text
+/v1
+```
 
 ### Content Type
 
-Requests containing JSON bodies must use:
+JSON requests must use:
 
-`Content-Type: application/json`
+```http
+Content-Type: application/json
+```
 
-### Character Encoding
-
-JSON payloads use UTF-8 encoding.
+The backend JSON parser has a maximum request body size of **16 KB**.
 
 ## 3. Request Headers
 
-| Header | Required | Description |
+| Header | Requirement | Description |
 |---|---|---|
-| `Content-Type` | For JSON requests | Must be `application/json`. |
-| `x-lumi-client-id` | For session, chat, and context operations | Identifies the requesting client. |
-| `x-lumi-session-id` | Optional | Session identifier header, when supplied, must be a valid UUID v4. |
+| `Content-Type` | Required for JSON requests | Must be `application/json` |
+| `x-lumi-client-id` | Required for session, chat, and context operations | Client identifier |
+| `x-lumi-session-id` | Optional | If supplied, must be UUID v4 |
 
 ### Client Identifier
 
-The backend validates the client identifier using this format:
+The global middleware validates a supplied client ID against:
 
-- Between 8 and 64 characters.
-- Letters, numbers, underscores, and hyphens only.
+- 8 to 64 characters.
+- Letters, numbers, underscores, and hyphens.
 
 Example:
 
-`x-lumi-client-id: lumi_android_001`
+```http
+x-lumi-client-id: lumi_android_001
+```
 
-A client identifier is not an authentication credential.
+The route-level client ID checks also require a non-empty value with a maximum length of 128 characters. The global format validation is stricter when the header is present.
 
-It must not be treated as proof of user identity or trusted authorization.
+> **Security note:** A client ID is not authentication. It can be spoofed or changed by a client.
+
+### Session Identifier
+
+The optional `x-lumi-session-id` header is validated as UUID v4 when supplied.
+
+The current chat endpoint uses `sessionId` in the JSON request body. Do not assume the optional header replaces that field.
 
 ## 4. Response Format
 
-### Success Envelope
-
-Successful API responses use this structure:
+### Success
 
 ```json
 {
@@ -89,11 +96,7 @@ Successful API responses use this structure:
 }
 ```
 
-The `data` object contains endpoint-specific information.
-
-### Error Envelope
-
-Failed API responses use this structure:
+### Error
 
 ```json
 {
@@ -101,107 +104,43 @@ Failed API responses use this structure:
   "error": {
     "code": "ERROR_CODE",
     "message": "Human-readable error message",
+    "details": {},
     "requestId": "optional-request-id"
   }
 }
 ```
 
-The `requestId` field is included when request tracking information is available.
-
-The `details` field may also be included for additional error information.
+`details` and `requestId` are optional. The backend includes `requestId` when request tracking information is available.
 
 ## 5. Endpoint Reference
 
-### 5.1 Root Endpoint
+### 5.1 Root
 
 **GET /**
 
-Returns basic backend service information.
+Returns basic service information.
 
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "service": "LUMI Backend",
-    "status": "online",
-    "version": "0.1.0"
-  }
-}
-```
-
-### 5.2 Health Endpoints
+### 5.2 Health
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/v1/health` | Backend readiness |
+| GET | `/v1/health` | Readiness |
 | GET | `/v1/health/ready` | Readiness probe |
 | GET | `/v1/health/live` | Liveness probe |
 
-Readiness response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "service": "LUMI Backend",
-    "status": "ready",
-    "version": "0.1.0",
-    "timestamp": "2026-12-11T00:00:00.000Z"
-  }
-}
-```
-
-Liveness response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "service": "LUMI Backend",
-    "status": "alive",
-    "timestamp": "2026-12-11T00:00:00.000Z"
-  }
-}
-```
-
-Readiness may return `503` when the backend is shutting down.
+Readiness returns service information and a timestamp. It returns `503 SERVER_SHUTTING_DOWN` when the backend is shutting down.
 
 Liveness remains available during graceful shutdown.
 
-### 5.3 Session Endpoints
+### 5.3 Sessions
 
 #### Create Session
 
 **POST /v1/sessions**
 
-Required header:
+Required header: `x-lumi-client-id`
 
-`x-lumi-client-id`
-
-Example request:
-
-```http
-POST /v1/sessions
-Content-Type: application/json
-x-lumi-client-id: lumi_android_001
-```
-
-No request body is required by the current implementation.
-
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "sessionId": "00000000-0000-4000-8000-000000000000",
-    "createdAt": 1796947200000,
-    "expiresAt": 1796954400000
-  }
-}
-```
+No JSON request body is required.
 
 Success status: `201 Created`.
 
@@ -209,111 +148,57 @@ Success status: `201 Created`.
 
 **GET /v1/sessions/{sessionId}**
 
-Required header:
-
-`x-lumi-client-id`
-
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "sessionId": "00000000-0000-4000-8000-000000000000",
-    "messageCount": 0,
-    "createdAt": 1796947200000,
-    "updatedAt": 1796947200000,
-    "expiresAt": 1796954400000
-  }
-}
-```
+Required header: `x-lumi-client-id`
 
 #### Delete Session
 
 **DELETE /v1/sessions/{sessionId}**
 
-Required header:
-
-`x-lumi-client-id`
-
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "sessionId": "00000000-0000-4000-8000-000000000000",
-    "deleted": true,
-    "message": "Session and associated context deleted successfully."
-  }
-}
-```
+Required header: `x-lumi-client-id`
 
 Deleting a session also deletes its associated world context.
 
-### 5.4 Chat Endpoint
+### 5.4 Chat
 
 **POST /v1/chat**
 
-Processes a conversational request through the configured AI provider.
+Required header: `x-lumi-client-id`
 
-Required header:
-
-`x-lumi-client-id`
-
-Request body:
+Request:
 
 ```json
 {
-  "sessionId": "00000000-0000-4000-8000-000000000000",
+  "sessionId": "generated-uuid",
   "message": "What can I find in the Overworld?"
 }
 ```
 
-Request constraints:
+Validation:
 
-| Field | Type | Requirement |
-|---|---|---|
-| `sessionId` | String | Required, 1–128 characters |
-| `message` | String | Required, non-empty after trimming |
-| `x-lumi-client-id` | Header | Required, valid client identifier |
+| Field | Requirement |
+|---|---|
+| `sessionId` | String, non-empty, maximum 128 characters |
+| `message` | Non-empty string after trimming |
+| Message length | Maximum 2,000 characters |
+| Client ID | Required |
 
-Maximum message length: 2,000 characters.
+The session must exist and belong to the supplied client ID.
 
-Example success response:
+The backend includes stored world context when available.
 
-```json
-{
-  "success": true,
-  "data": {
-    "sessionId": "00000000-0000-4000-8000-000000000000",
-    "reply": "The Overworld contains many different biomes...",
-    "model": "provider-model",
-    "provider": "provider-name",
-    "contextAvailable": false,
-    "contextReceivedAt": null,
-    "messageCount": 2
-  }
-}
-```
+### 5.5 World Context
 
-The model and provider values depend on the configured AI provider.
-
-### 5.5 World Context Endpoints
-
-#### Submit World Context
+#### Submit Context
 
 **POST /v1/context**
 
-Required header:
+Required header: `x-lumi-client-id`
 
-`x-lumi-client-id`
-
-Request body:
+Request:
 
 ```json
 {
-  "sessionId": "00000000-0000-4000-8000-000000000000",
+  "sessionId": "generated-uuid",
   "context": {
     "player": {
       "position": {
@@ -349,215 +234,208 @@ Request body:
 
 All context sections are optional.
 
-Supported fields:
-
 **Player**
-- `position`: finite numeric coordinates `x`, `y`, and `z`.
-- `dimension`: string, maximum 64 characters.
-- `health`: finite number from 0 to 1000.
-- `hunger`: finite number from 0 to 100.
+- `position`: object containing finite numeric `x`, `y`, and `z`.
+- `dimension`: optional string, maximum 64 characters.
+- `health`: optional finite number from 0 to 1000.
+- `hunger`: optional finite number from 0 to 100.
 
 **Environment**
-- `biome`: string, maximum 100 characters.
-- `weather`: string, maximum 100 characters.
-- `time`: finite number from 0 to 24000.
+- `biome`: optional string, maximum 100 characters.
+- `weather`: optional string, maximum 100 characters.
+- `time`: optional finite number from 0 to 24000.
 
 **Nearby Entities**
-- Maximum 20 entries.
-- `typeId`: required string, maximum 128 characters.
-- `name`: optional string.
-- `distance`: optional finite numeric value.
+- Optional array, maximum 20 entries.
+- `typeId`: required non-empty string, maximum 128 characters.
+- `name`: optional string, maximum 100 characters.
+- `distance`: optional finite number from 0 to 10000.
 
 **Active Navigation**
-- `label`: required non-empty string, maximum 100 characters.
-- `x`, `y`, and `z`: required finite numbers.
+- May be an object or `null`.
+- Object requires a non-empty `label` of maximum 100 characters.
+- `x`, `y`, and `z` must be finite numbers.
 
-Unknown properties are rejected by the current validator.
+Unknown properties are rejected by the validator.
 
-Maximum serialized context size: 8 KB.
+Maximum serialized world context size: **8 KB**.
 
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "receivedAt": 1796947200000,
-    "expiresAt": 1796947260000
-  }
-}
-```
-
-#### Get World Context
+#### Get Context
 
 **GET /v1/context/{sessionId}**
 
-Required header:
+Required header: `x-lumi-client-id`
 
-`x-lumi-client-id`
+The session must exist and belong to the supplied client ID.
 
-Example response:
+If context is unavailable or expired, the backend returns `404 CONTEXT_NOT_FOUND`.
 
-```json
-{
-  "success": true,
-  "data": {
-    "context": {
-      "player": {
-        "dimension": "minecraft:overworld"
-      }
-    },
-    "receivedAt": 1796947200000,
-    "expiresAt": 1796947260000
-  }
-}
-```
-
-#### Delete World Context
+#### Delete Context
 
 **DELETE /v1/context/{sessionId}**
 
-Required header:
+Required header: `x-lumi-client-id`
 
-`x-lumi-client-id`
-
-Example response:
-
-```json
-{
-  "success": true,
-  "data": {
-    "deleted": true,
-    "message": "World context deleted successfully."
-  }
-}
-```
+The session must exist and belong to the supplied client ID.
 
 ## 6. Error Reference
 
-The following errors are defined by the current route implementations.
-
-| HTTP Status | Error Code | Meaning |
+| HTTP | Error Code | Meaning |
 |---|---|---|
-| 400 | `INVALID_CLIENT_ID` | Client identifier is missing or invalid. |
-| 400 | `INVALID_SESSION_ID` | Session identifier is invalid. |
-| 400 | `INVALID_MESSAGE` | Chat message is empty or invalid. |
-| 400 | `INVALID_WORLD_CONTEXT` | World context failed validation. |
-| 404 | `SESSION_NOT_FOUND` | Session does not exist, expired, or is not owned by the client identifier. |
-| 404 | `CONTEXT_NOT_FOUND` | No world context exists for the session. |
-| 404 | `NOT_FOUND` | Requested route does not exist. |
-| 405 | `METHOD_NOT_ALLOWED` | HTTP method is not supported. |
-| 413 | `MESSAGE_TOO_LONG` | Chat message exceeds 2,000 characters. |
-| 413 | `WORLD_CONTEXT_TOO_LARGE` | World context exceeds 8 KB. |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | JSON content type is required. |
-| 502 | `AI_REQUEST_FAILED` | Unexpected AI processing failure. |
-| 503 | `AI_PROVIDER_NOT_CONFIGURED` | AI provider is not configured. |
-| 503 | `SESSION_CAPACITY_REACHED` | Session capacity is reached. |
-| 503 | `SERVER_SHUTTING_DOWN` | Backend is shutting down. |
-| 504 | `AI_PROVIDER_TIMEOUT` | AI provider request timed out. |
+| 400 | `INVALID_CLIENT_ID` | Missing or invalid client identifier |
+| 400 | `INVALID_SESSION_ID` | Invalid session identifier |
+| 400 | `INVALID_MESSAGE` | Empty or invalid chat message |
+| 400 | `INVALID_WORLD_CONTEXT` | Context failed validation |
+| 400 | `INVALID_JSON` | Malformed JSON body |
+| 404 | `SESSION_NOT_FOUND` | Session missing, expired, or not owned by client |
+| 404 | `CONTEXT_NOT_FOUND` | No context available for session |
+| 404 | `NOT_FOUND` | Route does not exist |
+| 405 | `METHOD_NOT_ALLOWED` | HTTP method is unsupported |
+| 413 | `MESSAGE_TOO_LONG` | Chat message exceeds 2,000 characters |
+| 413 | `WORLD_CONTEXT_TOO_LARGE` | Context exceeds 8 KB |
+| 413 | `PAYLOAD_TOO_LARGE` | HTTP request body exceeds 16 KB |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | JSON content type required |
+| 429 | `RATE_LIMIT_EXCEEDED` | Rate limit reached |
+| 429 | `USER_LIMIT_REACHED` | Daily client quota reached |
+| 429 | `GLOBAL_LIMIT_REACHED` | Global daily quota reached |
+| 500 | `CHAT_REQUEST_STATE_ERROR` | Chat request state unavailable |
+| 500 | `SESSION_CREATION_FAILED` | Session creation failed |
+| 500 | `INTERNAL_SERVER_ERROR` | Unexpected backend error |
+| 502 | `AI_PROVIDER_NETWORK_ERROR` | Provider network connection failed |
+| 502 | `AI_PROVIDER_HTTP_ERROR` | Provider returned unsuccessful HTTP status |
+| 502 | `AI_PROVIDER_INVALID_RESPONSE` | Provider response invalid |
+| 502 | `AI_REQUEST_FAILED` | Unexpected AI processing failure |
+| 503 | `AI_PROVIDER_NOT_CONFIGURED` | Provider is not configured |
+| 503 | `AI_PROVIDER_CONFIGURATION_ERROR` | Provider configuration is invalid |
+| 503 | `SESSION_CAPACITY_REACHED` | No eligible session slot available |
+| 503 | `SERVER_SHUTTING_DOWN` | Backend is shutting down |
+| 504 | `AI_PROVIDER_TIMEOUT` | Provider request timed out |
 
-Additional errors may be returned by middleware, provider adapters, or startup validation.
-
-Clients should not assume this table contains every possible infrastructure error.
+The backend may also return `QUOTA_EXCEEDED` as a fallback quota code if the quota service does not provide a specific reason.
 
 ## 7. Session Behavior
 
-Current session configuration:
-
-| Property | Value |
+| Property | Current Value |
 |---|---|
 | Session lifetime | 2 hours |
 | Maximum stored messages | 20 |
 | Maximum active sessions | 1,000 |
 | Storage | In-memory |
-| Session identifier | UUID v4 |
-| Ownership check | Client identifier comparison |
+| Session ID generation | UUID v4 |
+| Ownership | Client ID comparison |
 
-Session messages are stored in memory.
+Important behavior:
 
-The backend removes older messages when the configured message limit is exceeded.
-
-Session records do not survive a backend restart.
+- Session expiration is refreshed when messages are added.
+- Older messages are removed when the message limit is exceeded.
+- Expired sessions are cleaned up during service operations.
+- At capacity, the service attempts to evict the oldest session that is not currently queued.
+- If no eligible session exists, creation fails with `SESSION_CAPACITY_REACHED`.
+- Session data does not survive a backend restart.
 
 ## 8. World Context Behavior
 
-Current context configuration:
-
-| Property | Value |
+| Property | Current Value |
 |---|---|
 | Context lifetime | 60 seconds |
 | Maximum serialized size | 8 KB |
 | Maximum nearby entities | 20 |
 | Storage | In-memory |
-| Ownership validation | Associated session and client identifier |
+| Ownership | Validated through associated session |
 
-World context is associated with a session and is available to chat processing when present.
+Context is associated with a session ID.
 
-Expired context is removed during context service operations.
+The service clones stored and returned context data. Expired context is removed during context service operations.
+
+Context does not survive a backend restart.
 
 ## 9. Rate Limits and Quotas
 
-The backend applies rate-limit and quota middleware to relevant endpoints.
+### Rate Limit
 
-Current configurable defaults include:
+The current rate-limit middleware applies to:
 
-| Configuration | Default |
+- Chat
+- Session endpoints
+- Context endpoints
+
+Defaults:
+
+| Setting | Value |
 |---|---:|
-| Daily client request limit | 20 |
-| Global daily request limit | 500 |
+| Window | 60 seconds |
+| Maximum requests | 10 per client ID |
+| Maximum tracked client IDs | 10,000 |
 
-These values may be changed through backend environment configuration.
+When exceeded, the backend returns `429 RATE_LIMIT_EXCEEDED` and includes a `Retry-After` header.
 
-Rate limiting and quota enforcement are not authentication.
+### Daily Quota
 
-Client-provided identifiers can be changed or spoofed. A future authenticated client architecture is required for stronger identity and abuse prevention.
+Daily quota middleware is currently applied to **chat requests**.
+
+Default values are configurable through backend environment settings:
+
+| Setting | Default |
+|---|---:|
+| Client daily limit | 20 |
+| Global daily limit | 500 |
+
+The chat response middleware also exposes remaining quota through:
+
+- `X-LUMI-Requests-Remaining`
+- `X-LUMI-Global-Requests-Remaining`
+
+Quota and rate-limit storage are in-memory. They are not durable across backend restarts.
+
+Neither mechanism provides authentication. Changing a client ID can bypass client-specific tracking.
 
 ## 10. Client Integration Rules
 
-Any future LUMI client implementation should follow these rules:
+Future clients should:
 
-1. Use the documented API paths and HTTP methods.
-2. Send the required client identifier header.
-3. Use JSON for request payloads.
-4. Validate the success envelope before reading response data.
-5. Handle error envelopes without assuming every failure has the same cause.
-6. Respect session expiration.
-7. Submit only supported world context fields.
-8. Avoid sending unavailable or fabricated game information.
-9. Handle network failures and timeouts.
+1. Use the documented HTTP methods and endpoint paths.
+2. Supply a valid client identifier.
+3. Send JSON request bodies where required.
+4. Include `sessionId` in the chat and context request bodies.
+5. Validate the success envelope before reading response data.
+6. Handle error codes individually.
+7. Respect session and context expiration.
+8. Avoid submitting unavailable or fabricated world information.
+9. Handle timeouts and network failures.
 10. Never embed AI provider credentials in distributed addon files.
 
 ## 11. Platform Integration Boundary
 
-This API contract describes backend behavior only.
+This contract describes backend behavior. It does not prove a working network connection from Minecraft Android single-player.
 
-It does not establish a working network path from the standard Minecraft Android client.
+Current project constraints:
 
-The current platform decision remains:
-
-- Mobile single-player is the primary addon target.
-- Direct client networking through `@minecraft/server-net` is unavailable.
-- Full cloud integration requires a separate validated transport.
-- A Bedrock Dedicated Server bridge remains a possible future cloud integration profile.
-
-No client should report cloud connectivity as successful until an actual supported transport has been tested.
+- Android single-player remains the primary addon target.
+- `@minecraft/server-net` is not available to the standard Android client.
+- A separate validated transport is required for cloud AI.
+- A Bedrock Dedicated Server bridge remains a possible future integration profile.
+- No client should report cloud connectivity as working until the transport is actually tested.
 
 ## 12. Implementation Status
 
 | Contract Area | Status |
 |---|---|
-| Health API | Implemented |
+| Root endpoint | Implemented |
+| Health endpoints | Implemented |
 | Session API | Implemented |
 | Chat API | Implemented |
 | World Context API | Implemented |
-| Success Envelope | Implemented |
-| Error Envelope | Implemented |
-| Client Authentication | Not implemented |
-| Android Cloud Transport | Not validated |
-| End-to-End Addon Integration | Not completed |
+| Success and error envelopes | Implemented |
+| Rate limiting | Implemented |
+| Daily quota | Implemented |
+| Client authentication | Not implemented |
+| Persistent session storage | Not implemented |
+| Android cloud transport | Not validated |
+| End-to-end addon integration | Not completed |
 
 ---
 
 **Document Owner:** LUMI Project  
-**Roadmap Reference:** 15A.6A  
-**Next Specification:** 15A.6B Data Contract
+**Roadmap Reference:** 15A.7B  
+**Previous Document:** 15A.6A API Contract  
+**Next Task:** 15A.7C Error Contract Correction

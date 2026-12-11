@@ -4,72 +4,68 @@ import type {
   PlayerInteractionSource
 } from "./interface-runtime.js";
 
-export interface ChatSendBeforeEventLike {
-  message: string;
-  sender: unknown;
-  cancel: boolean;
+export interface ScriptEventLike {
+  id: string;
+  sourceEntity?: {
+    typeId: string;
+  };
 }
 
-export type ChatSendBeforeCallback = (
-  event: ChatSendBeforeEventLike
+export type ScriptEventCallback = (
+  event: ScriptEventLike
 ) => void;
 
-export interface ChatSendBeforeSignalLike {
+export interface ScriptEventSignalLike {
   subscribe(
-    callback: ChatSendBeforeCallback
-  ): ChatSendBeforeCallback;
+    callback: ScriptEventCallback
+  ): ScriptEventCallback;
 
   unsubscribe(
-    callback: ChatSendBeforeCallback
+    callback: ScriptEventCallback
   ): void;
-}
-
-export interface MinecraftSchedulerLike {
-  run(callback: () => void): unknown;
 }
 
 export class MinecraftPlayerInteractionSource
   implements PlayerInteractionSource {
-  private readonly signal: ChatSendBeforeSignalLike;
-  private readonly scheduler: MinecraftSchedulerLike;
-  private readonly command: string;
+  private readonly signal: ScriptEventSignalLike;
+  private readonly commandId: string;
 
   constructor(
-    signal: ChatSendBeforeSignalLike,
-    scheduler: MinecraftSchedulerLike,
-    command = "!lumi"
+    signal: ScriptEventSignalLike,
+    commandId = "lumi:open"
   ) {
     this.signal = signal;
-    this.scheduler = scheduler;
-    this.command = command.trim().toLowerCase();
+    this.commandId = commandId.trim().toLowerCase();
   }
 
   subscribe(
     listener: PlayerInteractionListener
   ): () => void {
-    const callback: ChatSendBeforeCallback = event => {
-      const message = event.message
-        .trim()
-        .toLowerCase();
-
-      if (message !== this.command) {
+    const callback: ScriptEventCallback = event => {
+      if (
+        event.id.trim().toLowerCase() !==
+        this.commandId
+      ) {
         return;
       }
 
-      event.cancel = true;
+      const entity = event.sourceEntity;
 
-      this.scheduler.run(() => {
-        listener(event.sender);
-      });
+      if (
+        !entity ||
+        entity.typeId !== "minecraft:player"
+      ) {
+        return;
+      }
+
+      listener(entity);
     };
 
     const registeredCallback =
       this.signal.subscribe(callback);
 
     return () => {
-      this.signal.unsubscribe(
-        registeredCallback
-      );
+      this.signal.unsubscribe(registeredCallback);
     };
   }
-  }
+}

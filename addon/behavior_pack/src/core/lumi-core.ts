@@ -25,7 +25,8 @@ export type LumiCoreState =
 
 export class LumiCore {
   private readonly registry = new ModuleRegistry();
-  private readonly initialization = new InitializationStateManager();
+  private readonly initialization =
+    new InitializationStateManager();
 
   private state: LumiCoreState = "idle";
 
@@ -50,22 +51,30 @@ export class LumiCore {
     try {
       this.registry.initializeAll();
 
-      const statuses = Object.values(
-        this.registry.getStatus()
-      );
+      const registryState =
+        this.registry.getLifecycleState();
 
-      const hasFailures = statuses.some(
-        status =>
-          status === "failed" ||
-          status === "skipped"
-      );
+      if (registryState === "failed") {
+        throw new Error(
+          "Module registry initialization failed."
+        );
+      }
+
+      const hasFailures =
+        registryState === "partial";
 
       this.initialization.complete(hasFailures);
-      this.state = hasFailures ? "partial" : "ready";
+
+      this.state = hasFailures
+        ? "partial"
+        : "ready";
 
       return this.state;
     } catch (error) {
-      console.error("[LUMI] Core startup failed:", error);
+      console.error(
+        "[LUMI] Core startup failed:",
+        error
+      );
 
       this.initialization.fail(error);
       this.state = "failed";
@@ -77,7 +86,8 @@ export class LumiCore {
   shutdown(): LumiCoreState {
     if (
       this.state === "stopping" ||
-      this.state === "stopped"
+      this.state === "stopped" ||
+      this.state === "idle"
     ) {
       return this.state;
     }
@@ -86,6 +96,11 @@ export class LumiCore {
 
     try {
       this.registry.shutdownAll();
+    } catch (error) {
+      console.error(
+        "[LUMI] Core shutdown failed:",
+        error
+      );
     } finally {
       this.state = "stopped";
     }

@@ -79,8 +79,7 @@ const interfaceRenderer = new InterfaceRenderer(
 
 const interactionSource =
   new MinecraftPlayerInteractionSource(
-    world.beforeEvents.chatSend,
-    system
+    system.afterEvents.scriptEventReceive
   );
 
 const interfaceRuntime = new InterfaceRuntime(
@@ -161,7 +160,9 @@ function initializeLumi(): void {
     if (!interfaceStarted) {
       safeLogError(
         "LUMI interface interaction source failed to start.",
-        new Error("Interface runtime start returned false.")
+        new Error(
+          "Interface runtime start returned false."
+        )
       );
     }
 
@@ -199,7 +200,7 @@ function initializeLumi(): void {
     );
 
     safeSendMessage(
-      `${LUMI_PREFIX} §aCore initialized. Type §e!lumi§a to open the assistant.`
+      `${LUMI_PREFIX} §aCore initialized. Use §e/scriptevent lumi:open §ato open the assistant.`
     );
 
     bootstrap.complete(bootstrapResult);

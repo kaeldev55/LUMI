@@ -3,11 +3,6 @@ import type {
   Player
 } from "@minecraft/server";
 
-import {
-  ActionFormData,
-  ModalFormData
-} from "@minecraft/server-ui";
-
 import type {
   DialogFormDefinition,
   DialogFormResponse,
@@ -61,14 +56,8 @@ export class MinecraftUIDialogAdapter
   implements DialogPresenter {
   private readonly factory: MinecraftUIFactory;
 
-  constructor(factory?: MinecraftUIFactory) {
-    this.factory = factory ?? {
-      createActionForm: () =>
-        new ActionFormData() as unknown as MinecraftActionForm,
-
-      createModalForm: () =>
-        new ModalFormData() as unknown as MinecraftModalForm
-    };
+  constructor(factory: MinecraftUIFactory) {
+    this.factory = factory;
   }
 
   async show(
@@ -136,13 +125,7 @@ export class MinecraftUIDialogAdapter
   ): Promise<DialogFormResponse> {
     const input = definition.textInput;
 
-    if (!input) {
-      throw new Error(
-        "Text input configuration is missing."
-      );
-    }
-
-    if (!this.factory.createModalForm) {
+    if (!input || !this.factory.createModalForm) {
       throw new Error(
         "Minecraft modal form factory is unavailable."
       );

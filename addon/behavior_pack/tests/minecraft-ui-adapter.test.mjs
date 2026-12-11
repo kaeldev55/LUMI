@@ -156,7 +156,7 @@ test("adapter rejects an empty button list", async () => {
       body: "Invalid form",
       buttons: []
     }),
-    /invalid minecraft dialog definition/i
+    /at least one button/i
   );
 
   assert.equal(factory.created, 0);

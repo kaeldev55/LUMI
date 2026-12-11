@@ -244,4 +244,4 @@ export class InterfaceRenderer {
 
     return undefined;
   }
-    }
+}

@@ -25,7 +25,7 @@ class MockDialogPresenter {
   }
 }
 
-test("chat screen accepts and stores a submitted message", async () => {
+test("chat screen accepts a message and stores a local assistant reply", async () => {
   const controller = new InterfaceController();
   const presenter = new MockDialogPresenter();
 
@@ -56,8 +56,8 @@ test("chat screen accepts and stores a submitted message", async () => {
   assert.equal(messages[0].role, "user");
   assert.equal(messages[0].text, "Hello LUMI");
 
-  assert.equal(messages[1].role, "system");
-  assert.match(messages[1].text, /AI connection is not connected/i);
+  assert.equal(messages[1].role, "assistant");
+  assert.match(messages[1].text, /Halo/i);
 
   assert.equal(
     presenter.definitions[1].title,
@@ -65,6 +65,11 @@ test("chat screen accepts and stores a submitted message", async () => {
   );
 
   assert.ok(presenter.definitions[1].textInput);
+
+  assert.match(
+    presenter.definitions[2].body,
+    /ASSISTANT:/
+  );
 });
 
 test("chat screen ignores empty submitted messages", async () => {

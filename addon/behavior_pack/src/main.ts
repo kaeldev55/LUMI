@@ -1,5 +1,13 @@
 
-import { world } from "@minecraft/server";
+import {
+  world,
+  system
+} from "@minecraft/server";
+
+import {
+  ActionFormData,
+  ModalFormData
+} from "@minecraft/server-ui";
 
 import { LumiCore } from "./core/lumi-core.js";
 import { registerCoreModules } from "./core/register-modules.js";
@@ -16,16 +24,74 @@ import {
   createRuntimeCapabilityChecks
 } from "./platform/runtime-checks.js";
 
+import {
+  InterfaceController
+} from "./interface/interface-controller.js";
+
+import {
+  InterfaceRenderer
+} from "./interface/interface-renderer.js";
+
+import {
+  InterfaceRuntime
+} from "./interface/interface-runtime.js";
+
+import {
+  MinecraftUIDialogAdapter
+} from "./interface/minecraft-ui-adapter.js";
+
+import {
+  MinecraftPlayerInteractionSource
+} from "./interface/minecraft-interaction-source.js";
+
+import type {
+  MinecraftUIFactory,
+  MinecraftActionForm,
+  MinecraftModalForm
+} from "./interface/minecraft-ui-adapter.js";
+
 const LUMI_PREFIX = "§b[LUMI]§r";
 
 const lumi = new LumiCore();
-
 const bootstrap = new BootstrapStateManager();
 
 const capabilityDetector =
   new RuntimeCapabilityDetector(lumiCapabilities);
 
-function safeLogError(message: string, error: unknown): void {
+const interfaceController = new InterfaceController();
+
+const minecraftUIFactory: MinecraftUIFactory = {
+  createActionForm: () =>
+    new ActionFormData() as unknown as MinecraftActionForm,
+
+  createModalForm: () =>
+    new ModalFormData() as unknown as MinecraftModalForm
+};
+
+const dialogAdapter = new MinecraftUIDialogAdapter(
+  minecraftUIFactory
+);
+
+const interfaceRenderer = new InterfaceRenderer(
+  interfaceController,
+  dialogAdapter
+);
+
+const interactionSource =
+  new MinecraftPlayerInteractionSource(
+    world.beforeEvents.chatSend,
+    system
+  );
+
+const interfaceRuntime = new InterfaceRuntime(
+  interfaceRenderer,
+  interactionSource
+);
+
+function safeLogError(
+  message: string,
+  error: unknown
+): void {
   try {
     console.error(`[LUMI] ${message}`, error);
   } catch {
@@ -37,7 +103,10 @@ function safeSendMessage(message: string): void {
   try {
     world.sendMessage(message);
   } catch (error) {
-    safeLogError("Unable to send world message.", error);
+    safeLogError(
+      "Unable to send world message.",
+      error
+    );
   }
 }
 
@@ -87,6 +156,15 @@ function initializeLumi(): void {
       );
     }
 
+    const interfaceStarted = interfaceRuntime.start();
+
+    if (!interfaceStarted) {
+      safeLogError(
+        "LUMI interface interaction source failed to start.",
+        new Error("Interface runtime start returned false.")
+      );
+    }
+
     const bootstrapResult =
       coreState === "partial"
         ? "partial"
@@ -121,9 +199,7 @@ function initializeLumi(): void {
     );
 
     safeSendMessage(
-      bootstrapResult === "ready"
-        ? `${LUMI_PREFIX} §aCore initialized successfully.`
-        : `${LUMI_PREFIX} §eCore initialized with partial functionality.`
+      `${LUMI_PREFIX} §aCore initialized. Type §e!lumi§a to open the assistant.`
     );
 
     bootstrap.complete(bootstrapResult);

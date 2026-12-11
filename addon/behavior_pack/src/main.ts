@@ -3,13 +3,15 @@ import { world } from "@minecraft/server";
 
 import { LumiCore } from "./core/lumi-core.js";
 import { registerCoreModules } from "./core/register-modules.js";
-import { BootstrapStateManager } from "./core/bootstrap-state.js";
 import { lumiLogger } from "./core/logger.js";
+import { BootstrapStateManager } from "./core/bootstrap-state.js";
 import { lumiPlatform } from "./platform/platform-adapter.js";
 import { lumiCapabilities } from "./platform/default-capabilities.js";
+
 import {
   RuntimeCapabilityDetector
 } from "./platform/runtime-capability-detector.js";
+
 import {
   createRuntimeCapabilityChecks
 } from "./platform/runtime-checks.js";
@@ -17,10 +19,27 @@ import {
 const LUMI_PREFIX = "§b[LUMI]§r";
 
 const lumi = new LumiCore();
+
 const bootstrap = new BootstrapStateManager();
 
 const capabilityDetector =
   new RuntimeCapabilityDetector(lumiCapabilities);
+
+function safeLogError(message: string, error: unknown): void {
+  try {
+    console.error(`[LUMI] ${message}`, error);
+  } catch {
+    // Logging must never interrupt bootstrap recovery.
+  }
+}
+
+function safeSendMessage(message: string): void {
+  try {
+    world.sendMessage(message);
+  } catch (error) {
+    safeLogError("Unable to send world message.", error);
+  }
+}
 
 function initializeLumi(): void {
   if (!bootstrap.begin()) {
@@ -43,15 +62,18 @@ function initializeLumi(): void {
       getDimension?: unknown;
     };
 
-    const capabilityResults =
-      capabilityDetector.detect(
-        createRuntimeCapabilityChecks(worldApi)
-      );
+    const capabilityResults = capabilityDetector.detect(
+      createRuntimeCapabilityChecks(worldApi)
+    );
 
     for (const result of capabilityResults) {
       lumiLogger.info(
         "capability",
-        `${result.id}: ${result.available ? "available" : "unavailable"}`
+        `${result.id}: ${
+          result.available
+            ? "available"
+            : "unavailable"
+        }`
       );
     }
 
@@ -59,27 +81,16 @@ function initializeLumi(): void {
 
     const coreState = lumi.start();
 
-    if (coreState === "ready") {
-      bootstrap.complete("ready");
-
-      world.sendMessage(
-        `${LUMI_PREFIX} §aCore initialized successfully.`
-      );
-    } else if (coreState === "partial") {
-      bootstrap.complete("partial");
-
-      world.sendMessage(
-        `${LUMI_PREFIX} §eCore initialized with partial availability.`
-      );
-    } else {
-      bootstrap.fail(
-        new Error(`Core startup ended with state: ${coreState}`)
-      );
-
-      world.sendMessage(
-        `${LUMI_PREFIX} §cCore startup failed. Check Content Log.`
+    if (coreState === "failed") {
+      throw new Error(
+        "LUMI Core startup failed."
       );
     }
+
+    const bootstrapResult =
+      coreState === "partial"
+        ? "partial"
+        : "ready";
 
     const diagnostics = lumi.getDiagnostics();
     const platformInfo = lumiPlatform.getInfo();
@@ -87,11 +98,6 @@ function initializeLumi(): void {
     lumiLogger.info(
       "bootstrap",
       `Core startup completed with state: ${coreState}`
-    );
-
-    lumiLogger.info(
-      "bootstrap",
-      `Bootstrap state: ${bootstrap.state}`
     );
 
     lumiLogger.info(
@@ -114,30 +120,49 @@ function initializeLumi(): void {
       JSON.stringify(diagnostics)
     );
 
+    safeSendMessage(
+      bootstrapResult === "ready"
+        ? `${LUMI_PREFIX} §aCore initialized successfully.`
+        : `${LUMI_PREFIX} §eCore initialized with partial functionality.`
+    );
+
+    bootstrap.complete(bootstrapResult);
+
     console.info(
-      "[LUMI] Bootstrap:",
+      "[LUMI] Bootstrap state:",
       JSON.stringify(bootstrap.snapshot)
     );
   } catch (error) {
-    bootstrap.fail(error);
+    if (bootstrap.isRunning) {
+      try {
+        bootstrap.fail(error);
+      } catch (stateError) {
+        safeLogError(
+          "Unable to update bootstrap failure state.",
+          stateError
+        );
+      }
+    }
 
-    lumiPlatform.markUnavailable();
+    try {
+      lumiPlatform.markUnavailable();
+    } catch (platformError) {
+      safeLogError(
+        "Unable to update platform availability.",
+        platformError
+      );
+    }
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Unknown initialization error";
-
-    lumiLogger.error(
-      "bootstrap",
-      message
+    safeLogError(
+      "Bootstrap initialization failed.",
+      error
     );
 
-    world.sendMessage(
+    safeSendMessage(
       `${LUMI_PREFIX} §cInitialization error. Check Content Log.`
     );
 
-    console.error(
+    console.info(
       "[LUMI] Bootstrap snapshot:",
       JSON.stringify(bootstrap.snapshot)
     );

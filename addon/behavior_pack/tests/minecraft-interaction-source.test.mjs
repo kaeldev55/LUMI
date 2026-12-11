@@ -8,18 +8,20 @@ import {
 
 class MockScriptEventSignal {
   callback = undefined;
-  unsubscribed = false;
+  subscribeCount = 0;
+  unsubscribeCount = 0;
 
   subscribe(callback) {
     this.callback = callback;
-    return callback;
+    this.subscribeCount++;
   }
 
   unsubscribe(callback) {
     if (this.callback === callback) {
-      this.unsubscribed = true;
       this.callback = undefined;
     }
+
+    this.unsubscribeCount++;
   }
 
   emit(event) {
@@ -27,19 +29,23 @@ class MockScriptEventSignal {
   }
 }
 
-test("source captures the LUMI script event", () => {
+function createSource() {
   const signal = new MockScriptEventSignal();
+  const source = new MinecraftPlayerInteractionSource(signal);
+
+  return { signal, source };
+}
+
+test("source forwards lumi:open player events", () => {
+  const { signal, source } = createSource();
   const received = [];
 
-  const source = new MinecraftPlayerInteractionSource(
-    signal
-  );
-
-  source.subscribe(player => received.push(player));
+  source.subscribe(player => {
+    received.push(player);
+  });
 
   const player = {
-    typeId: "minecraft:player",
-    name: "Tester"
+    typeId: "minecraft:player"
   };
 
   signal.emit({
@@ -51,14 +57,12 @@ test("source captures the LUMI script event", () => {
 });
 
 test("source ignores unrelated script events", () => {
-  const signal = new MockScriptEventSignal();
+  const { signal, source } = createSource();
   const received = [];
 
-  const source = new MinecraftPlayerInteractionSource(
-    signal
-  );
-
-  source.subscribe(player => received.push(player));
+  source.subscribe(player => {
+    received.push(player);
+  });
 
   signal.emit({
     id: "other:command",
@@ -70,15 +74,13 @@ test("source ignores unrelated script events", () => {
   assert.equal(received.length, 0);
 });
 
-test("source ignores non-player event sources", () => {
-  const signal = new MockScriptEventSignal();
+test("source ignores non-player entities", () => {
+  const { signal, source } = createSource();
   const received = [];
 
-  const source = new MinecraftPlayerInteractionSource(
-    signal
-  );
-
-  source.subscribe(player => received.push(player));
+  source.subscribe(player => {
+    received.push(player);
+  });
 
   signal.emit({
     id: "lumi:open",
@@ -90,15 +92,13 @@ test("source ignores non-player event sources", () => {
   assert.equal(received.length, 0);
 });
 
-test("source ignores events without an entity", () => {
-  const signal = new MockScriptEventSignal();
+test("source ignores events without source entity", () => {
+  const { signal, source } = createSource();
   const received = [];
 
-  const source = new MinecraftPlayerInteractionSource(
-    signal
-  );
-
-  source.subscribe(player => received.push(player));
+  source.subscribe(player => {
+    received.push(player);
+  });
 
   signal.emit({
     id: "lumi:open"
@@ -107,17 +107,44 @@ test("source ignores events without an entity", () => {
   assert.equal(received.length, 0);
 });
 
-test("source unsubscribes correctly", () => {
-  const signal = new MockScriptEventSignal();
+test("source matches event IDs case-insensitively", () => {
+  const { signal, source } = createSource();
+  const received = [];
 
-  const source = new MinecraftPlayerInteractionSource(
-    signal
-  );
+  source.subscribe(player => {
+    received.push(player);
+  });
 
-  const unsubscribe = source.subscribe(() => {});
+  const player = {
+    typeId: "minecraft:player"
+  };
+
+  signal.emit({
+    id: "LUMI:OPEN",
+    sourceEntity: player
+  });
+
+  assert.deepEqual(received, [player]);
+});
+
+test("source unsubscribe removes its event listener", () => {
+  const { signal, source } = createSource();
+  const received = [];
+
+  const unsubscribe = source.subscribe(player => {
+    received.push(player);
+  });
 
   unsubscribe();
 
-  assert.equal(signal.unsubscribed, true);
-  assert.equal(signal.callback, undefined);
+  signal.emit({
+    id: "lumi:open",
+    sourceEntity: {
+      typeId: "minecraft:player"
+    }
+  });
+
+  assert.equal(signal.subscribeCount, 1);
+  assert.equal(signal.unsubscribeCount, 1);
+  assert.equal(received.length, 0);
 });

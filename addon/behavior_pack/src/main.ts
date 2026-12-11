@@ -1,3 +1,4 @@
+
 import { world } from "@minecraft/server";
 
 import { LumiCore } from "./core/lumi-core.js";
@@ -14,19 +15,27 @@ import {
 
 const LUMI_PREFIX = "§b[LUMI]§r";
 
+type BootstrapState =
+  | "idle"
+  | "starting"
+  | "ready"
+  | "partial"
+  | "failed";
+
 const lumi = new LumiCore();
 
 const capabilityDetector =
   new RuntimeCapabilityDetector(lumiCapabilities);
 
-let initialized = false;
+let bootstrapState: BootstrapState = "idle";
 
 function initializeLumi(): void {
-  if (initialized) {
+  // Prevent duplicate or overlapping bootstrap attempts.
+  if (bootstrapState !== "idle") {
     return;
   }
 
-  initialized = true;
+  bootstrapState = "starting";
 
   try {
     lumiPlatform.markWorldReady();
@@ -58,23 +67,34 @@ function initializeLumi(): void {
 
     registerCoreModules(lumi);
 
-    const state = lumi.start();
-    const diagnostics = lumi.getDiagnostics();
-    const platformInfo = lumiPlatform.getInfo();
+    const coreState = lumi.start();
 
-    if (state === "ready") {
+    if (coreState === "ready") {
+      bootstrapState = "ready";
+
       world.sendMessage(
         `${LUMI_PREFIX} §aCore initialized successfully.`
       );
-    } else {
+    } else if (coreState === "partial") {
+      bootstrapState = "partial";
+
       world.sendMessage(
-        `${LUMI_PREFIX} §cCore state: ${state}`
+        `${LUMI_PREFIX} §eCore initialized with partial availability.`
+      );
+    } else {
+      bootstrapState = "failed";
+
+      world.sendMessage(
+        `${LUMI_PREFIX} §cCore startup failed. Check Content Log.`
       );
     }
 
+    const diagnostics = lumi.getDiagnostics();
+    const platformInfo = lumiPlatform.getInfo();
+
     lumiLogger.info(
       "bootstrap",
-      `Core startup completed with state: ${state}`
+      `Core startup completed with state: ${coreState}`
     );
 
     lumiLogger.info(
@@ -97,13 +117,18 @@ function initializeLumi(): void {
       JSON.stringify(diagnostics)
     );
   } catch (error) {
+    bootstrapState = "failed";
+
     lumiPlatform.markUnavailable();
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unknown initialization error";
 
     lumiLogger.error(
       "bootstrap",
-      error instanceof Error
-        ? error.message
-        : "Unknown initialization error"
+      message
     );
 
     world.sendMessage(

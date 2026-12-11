@@ -59,15 +59,13 @@ export class ModuleRegistry {
     moduleId: string,
     error: unknown
   ): void {
-    const message =
-      error instanceof Error
-        ? error.message
-        : String(error);
-
     this.lifecycleErrors.push({
       type,
       moduleId,
-      message,
+      message:
+        error instanceof Error
+          ? error.message
+          : String(error),
       timestamp: Date.now()
     });
   }
@@ -103,31 +101,32 @@ export class ModuleRegistry {
       typeof module.id !== "string" ||
       !/^[a-z0-9_-]{2,40}$/.test(module.id)
     ) {
-      throw new Error(`Invalid module ID: ${String(module.id)}`);
+      throw new Error(
+        `Invalid module ID: ${String(module.id)}`
+      );
     }
 
-    const id = module.id;
-
-    if (this.modules.has(id)) {
-      throw new Error(`Module already registered: ${id}`);
+    if (this.modules.has(module.id)) {
+      throw new Error(
+        `Module already registered: ${module.id}`
+      );
     }
 
     if (typeof module.initialize !== "function") {
       throw new Error(
-        `Module "${id}" must provide an initialize function.`
+        `Module "${module.id}" must provide an initialize function.`
       );
     }
 
     const normalizedModule: LumiModule = {
       ...module,
-      id,
       dependencies: [...(module.dependencies ?? [])]
     };
 
-    this.modules.set(id, {
+    this.modules.set(module.id, {
       module: normalizedModule,
       status: "registered",
-      resources: new ModuleResourceManager(id)
+      resources: new ModuleResourceManager(module.id)
     });
   }
 
@@ -213,16 +212,33 @@ export class ModuleRegistry {
         }
       }
 
-      const hasFailures = Array.from(
+      const requiredFailures = Array.from(
         this.modules.values()
       ).some(record =>
-        record.status === "failed" ||
-        record.status === "skipped"
+        record.module.required === true &&
+        (
+          record.status === "failed" ||
+          record.status === "skipped"
+        )
       );
 
-      this.lifecycleState = hasFailures
-        ? "partial"
-        : "ready";
+      const optionalFailures = Array.from(
+        this.modules.values()
+      ).some(record =>
+        record.module.required !== true &&
+        (
+          record.status === "failed" ||
+          record.status === "skipped"
+        )
+      );
+
+      if (requiredFailures) {
+        this.lifecycleState = "failed";
+      } else if (optionalFailures) {
+        this.lifecycleState = "partial";
+      } else {
+        this.lifecycleState = "ready";
+      }
     } catch (error) {
       this.lifecycleState = "failed";
       throw error;
@@ -240,6 +256,9 @@ export class ModuleRegistry {
     if (this.lifecycleState === "stopping") {
       return;
     }
+
+    const previousErrorCount =
+      this.lifecycleErrors.length;
 
     this.lifecycleState = "stopping";
 
@@ -283,7 +302,13 @@ export class ModuleRegistry {
     }
 
     this.initializedOrder = [];
-    this.lifecycleState = "stopped";
+
+    const shutdownFailed =
+      this.lifecycleErrors.length > previousErrorCount;
+
+    this.lifecycleState = shutdownFailed
+      ? "failed"
+      : "stopped";
   }
 
   getLifecycleState(): RegistryLifecycleState {

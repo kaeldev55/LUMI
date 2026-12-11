@@ -16,6 +16,15 @@ export type ModuleStatus =
   | "stopping"
   | "stopped";
 
+export type RegistryLifecycleState =
+  | "idle"
+  | "initializing"
+  | "ready"
+  | "partial"
+  | "failed"
+  | "stopping"
+  | "stopped";
+
 export interface LumiModule {
   id: string;
   dependencies?: string[];
@@ -40,22 +49,40 @@ interface ModuleRecord {
 export class ModuleRegistry {
   private readonly modules = new Map<string, ModuleRecord>();
   private readonly resolver = new ModuleDependencyResolver();
+
   private initializedOrder: string[] = [];
+  private lifecycleState: RegistryLifecycleState = "idle";
 
   register(module: LumiModule): void {
-    const id = module.id.trim();
-
-    if (!/^[a-z0-9_-]{2,40}$/.test(id)) {
-      throw new Error(`Invalid module ID: ${module.id}`);
+    if (this.lifecycleState !== "idle") {
+      throw new Error(
+        "Modules cannot be registered after registry startup."
+      );
     }
+
+    if (
+      typeof module.id !== "string" ||
+      !/^[a-z0-9_-]{2,40}$/.test(module.id)
+    ) {
+      throw new Error(`Invalid module ID: ${String(module.id)}`);
+    }
+
+    const id = module.id;
 
     if (this.modules.has(id)) {
       throw new Error(`Module already registered: ${id}`);
     }
 
-    const normalizedModule = {
+    if (typeof module.initialize !== "function") {
+      throw new Error(
+        `Module "${id}" must provide an initialize function.`
+      );
+    }
+
+    const normalizedModule: LumiModule = {
       ...module,
-      id
+      id,
+      dependencies: [...(module.dependencies ?? [])]
     };
 
     this.modules.set(id, {
@@ -66,69 +93,107 @@ export class ModuleRegistry {
   }
 
   initializeAll(): void {
-    const registeredModules = Array.from(
-      this.modules.values(),
-      record => record.module
-    );
+    if (this.lifecycleState !== "idle") {
+      throw new Error(
+        `Cannot initialize registry from state: ${this.lifecycleState}`
+      );
+    }
 
-    const orderedModules = this.resolver.resolve(
-      registeredModules
-    );
+    this.lifecycleState = "initializing";
 
-    for (const module of orderedModules) {
-      const record = this.modules.get(module.id);
+    try {
+      const registeredModules = Array.from(
+        this.modules.values(),
+        record => record.module
+      );
 
-      if (!record || record.status !== "registered") {
-        continue;
+      const orderedModules = this.resolver.resolve(
+        registeredModules
+      );
+
+      for (const module of orderedModules) {
+        const record = this.modules.get(module.id);
+
+        if (!record || record.status !== "registered") {
+          continue;
+        }
+
+        const failedDependency = (
+          module.dependencies ?? []
+        ).find(dependencyId => {
+          const dependency = this.modules.get(dependencyId);
+
+          return dependency?.status !== "initialized";
+        });
+
+        if (failedDependency) {
+          record.status = "skipped";
+          record.error =
+            `Dependency "${failedDependency}" did not initialize.`;
+
+          continue;
+        }
+
+        record.status = "initializing";
+
+        const context: ModuleContext = {
+          resources: record.resources
+        };
+
+        try {
+          module.initialize(context);
+
+          record.status = "initialized";
+          this.initializedOrder.push(module.id);
+        } catch (error) {
+          record.status = "failed";
+          record.error =
+            error instanceof Error
+              ? error.message
+              : String(error);
+
+          record.resources.cleanup();
+
+          console.error(
+            `[LUMI] Module initialization failed: ${module.id}`,
+            record.error
+          );
+        }
       }
 
-      const failedDependency = (
-        module.dependencies ?? []
-      ).find(dependencyId => {
-        const dependency = this.modules.get(dependencyId);
-        return dependency?.status !== "initialized";
-      });
+      const hasFailures = Array.from(
+        this.modules.values()
+      ).some(record =>
+        record.status === "failed" ||
+        record.status === "skipped"
+      );
 
-      if (failedDependency) {
-        record.status = "skipped";
-        record.error =
-          `Dependency "${failedDependency}" did not initialize.`;
-
-        continue;
-      }
-
-      record.status = "initializing";
-
-      const context: ModuleContext = {
-        resources: record.resources
-      };
-
-      try {
-        module.initialize(context);
-
-        record.status = "initialized";
-        record.error = undefined;
-
-        this.initializedOrder.push(module.id);
-      } catch (error) {
-        record.status = "failed";
-        record.error =
-          error instanceof Error
-            ? error.message
-            : "Unknown initialization error";
-
-        record.resources.cleanup();
-
-        console.error(
-          `[LUMI] Module initialization failed: ${module.id}`,
-          record.error
-        );
-      }
+      this.lifecycleState = hasFailures
+        ? "partial"
+        : "ready";
+    } catch (error) {
+      this.lifecycleState = "failed";
+      throw error;
     }
   }
 
   shutdownAll(): void {
-    const shutdownOrder = [...this.initializedOrder].reverse();
+    if (
+      this.lifecycleState === "stopped" ||
+      this.lifecycleState === "idle"
+    ) {
+      return;
+    }
+
+    if (this.lifecycleState === "stopping") {
+      return;
+    }
+
+    this.lifecycleState = "stopping";
+
+    const shutdownOrder = [
+      ...this.initializedOrder
+    ].reverse();
 
     for (const id of shutdownOrder) {
       const record = this.modules.get(id);
@@ -142,16 +207,14 @@ export class ModuleRegistry {
       try {
         record.module.shutdown?.();
       } catch (error) {
-        const message =
+        record.error =
           error instanceof Error
             ? error.message
-            : "Unknown shutdown error";
-
-        record.error = message;
+            : String(error);
 
         console.error(
           `[LUMI] Module shutdown failed: ${id}`,
-          message
+          record.error
         );
       } finally {
         record.resources.cleanup();
@@ -160,6 +223,11 @@ export class ModuleRegistry {
     }
 
     this.initializedOrder = [];
+    this.lifecycleState = "stopped";
+  }
+
+  getLifecycleState(): RegistryLifecycleState {
+    return this.lifecycleState;
   }
 
   getStatus(): Record<string, ModuleStatus> {

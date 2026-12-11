@@ -32,7 +32,7 @@ export interface LifecycleError {
 
 export interface ModuleResourceScope {
   add(cleanup: () => void): void;
-  cleanup(): LifecycleError[];
+  cleanup(): void;
   getResourceCount(): number;
 }
 

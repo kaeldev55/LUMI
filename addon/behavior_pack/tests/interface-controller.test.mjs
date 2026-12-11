@@ -113,5 +113,15 @@ test("View model reports whether a message can be sent", () => {
 test("View model returns independent message data", () => {
   const controller = new InterfaceController();
 
-  controller.addUserMessage?.("Unused");
+  controller.open("chat");
+  controller.setComposerText("Original");
+  controller.sendMessage();
+
+  const view = controller.getViewModel();
+  view.messages[0].text = "Changed";
+
+  assert.equal(
+    controller.getMessages()[0].text,
+    "Original"
+  );
 });

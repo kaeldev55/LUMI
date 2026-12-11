@@ -1,52 +1,119 @@
 
-# LUMI Runtime Lifecycle Integration Review
+# LUMI Interface Integration Review
 
 Version: 0.1.0
-Phase: 15B.3
-Status: Review checklist
 
-## Components
+Phase: 15C.7F
 
-- [x] Lifecycle contract types defined
-- [x] Module resource manager implemented
-- [x] Dependency resolver implemented
-- [x] Dependency resolver tests added
-- [x] Resource manager tests added
-- [x] Module registry lifecycle integration added
-- [x] Registry lifecycle tests added
-- [x] LumiCore lifecycle synchronization added
-- [x] Core lifecycle tests added
+Status: Review implementation prepared
 
-## Required Verification
+## Reviewed components
 
-- [ ] TypeScript typecheck passes
-- [ ] Addon build passes
-- [ ] All addon tests pass
-- [ ] Backend tests remain unaffected
-- [ ] GitHub Actions workflow passes
+- InterfaceStateManager
+- ChatStore
+- InterfaceController
+- InterfaceRenderer
+- ChatHistoryFormatter
+- ChatInputValidator
+- LocalChatResponder
+- MinecraftUIDialogAdapter
+- MinecraftPlayerInteractionSource
+- InterfaceRuntime
+- Minecraft server-ui integration in main.ts
 
-## Known Review Risks
+## Integration flow
 
-1. Initialization failure must not leave partially registered resources.
-2. Shutdown must attempt cleanup even when module shutdown fails.
-3. Cleanup errors must remain available in diagnostics.
-4. Dependency resolution errors must not be silently ignored.
-5. Repeated initialization and shutdown must not duplicate operations.
-6. Runtime shutdown behavior must be validated against Minecraft APIs.
+Player
+  |
+  v
+/scriptevent lumi:open
+  |
+  v
+MinecraftPlayerInteractionSource
+  |
+  v
+InterfaceRuntime
+  |
+  v
+InterfaceRenderer
+  |
+  v
+InterfaceController
+  |
+  v
+MinecraftUIDialogAdapter
+  |
+  v
+Minecraft ActionFormData / ModalFormData
 
-## Platform Limitations
+## Review findings
 
-- No verified automatic shutdown event integration.
-- No in-game lifecycle validation yet.
-- Resource cleanup currently covers explicitly registered callbacks only.
-- Module dependency contracts require adoption by individual modules.
+### Interface state
 
-## Completion Criteria
+The controller owns interface state and chat history access.
 
-15B.3 can be considered implementation-complete only after:
-- All automated checks pass.
-- Lifecycle contracts and implementations agree.
-- Existing addon modules remain compatible.
-- Known limitations are documented.
+The renderer does not directly mutate the state manager.
 
-In-game validation remains a separate requirement.
+### Chat input
+
+Chat input is validated before it is stored.
+
+Supported commands:
+
+- /help
+- /clear
+- /back
+- /home
+
+Unknown commands produce a system message.
+
+Normal messages receive local predefined responses.
+
+### Minecraft UI
+
+ActionFormData handles navigation.
+
+ModalFormData handles chat text input.
+
+Canceled forms are returned as canceled interactions.
+
+Invalid selections are rejected by the adapter.
+
+### Interaction source
+
+Only the lumi:open event is accepted.
+
+Only player-originated events are forwarded.
+
+Unsubscribe removes the registered event callback.
+
+### Runtime lifecycle
+
+Runtime start is idempotent.
+
+Runtime stop unsubscribes from the interaction source.
+
+Duplicate active interactions for the same player are ignored.
+
+Interaction results are counted for diagnostics.
+
+## Known limitations
+
+- UI is dialog-based, not a floating overlay.
+- Chat responses are local and rule-based.
+- Cloud AI transport is not connected.
+- World information remains limited.
+- UI preferences are session-only.
+- Full gameplay testing of every interaction is still pending.
+
+## Review conclusion
+
+The current interface has a connected presentation and interaction path.
+
+The Android test confirms that the UI can open in Minecraft.
+
+This does not establish that every screen, chat interaction,
+world-data feature, or future cloud integration is complete.
+
+The next phase should focus on expanding useful live player
+and world information without inventing unavailable data.

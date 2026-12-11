@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -21,7 +22,7 @@ import {
   EnvironmentProfileStore
 } from "../scripts/platform/environment-profile-instance.js";
 
-test("Platform foundation completes an integrated detection cycle", () => {
+test("Platform foundation completes an honest detection cycle", () => {
   const registry = createDefaultCapabilityRegistry();
   const detector = new RuntimeCapabilityDetector(registry);
 
@@ -41,8 +42,9 @@ test("Platform foundation completes an integrated detection cycle", () => {
     createRuntimeCapabilityChecks(mockWorldApi)
   );
 
-  assert.equal(results.length, 3);
-  assert.ok(results.every(result => result.available));
+  assert.equal(results.length, 1);
+  assert.equal(results[0].id, "world.events");
+  assert.equal(results[0].available, true);
 
   const profile = createEnvironmentProfile(
     "ready",
@@ -64,11 +66,11 @@ test("Platform foundation completes an integrated detection cycle", () => {
   );
 
   assert.ok(
-    savedProfile.availableCapabilities.includes("player.read")
+    savedProfile.unverifiedCapabilities.includes("player.read")
   );
 
   assert.ok(
-    savedProfile.availableCapabilities.includes("world.read")
+    savedProfile.unverifiedCapabilities.includes("world.read")
   );
 
   assert.ok(
@@ -84,7 +86,7 @@ test("Platform foundation completes an integrated detection cycle", () => {
   );
 });
 
-test("Missing runtime APIs remain unavailable without false positives", () => {
+test("Missing world event API is unavailable without false positives", () => {
   const registry = createDefaultCapabilityRegistry();
   const detector = new RuntimeCapabilityDetector(registry);
 
@@ -92,10 +94,23 @@ test("Missing runtime APIs remain unavailable without false positives", () => {
     createRuntimeCapabilityChecks({})
   );
 
-  assert.ok(results.every(result => !result.available));
+  assert.equal(results.length, 1);
+  assert.equal(results[0].available, false);
 
-  assert.equal(registry.get("player.read").status, "unavailable");
-  assert.equal(registry.get("world.read").status, "unavailable");
+  assert.equal(
+    registry.get("world.events").status,
+    "unavailable"
+  );
+
+  assert.equal(
+    registry.get("player.read").status,
+    "unverified"
+  );
+
+  assert.equal(
+    registry.get("world.read").status,
+    "unverified"
+  );
 
   assert.equal(
     registry.get("cloud.transport").status,
@@ -145,9 +160,13 @@ test("Stored profile cannot be modified through returned references", () => {
   const secondRead = store.get();
 
   assert.ok(secondRead);
+
   assert.equal(
     secondRead.availableCapabilities.includes("fake.entry"),
     false
   );
-  assert.ok(secondRead.unverifiedCapabilities.length > 0);
+
+  assert.ok(
+    secondRead.unverifiedCapabilities.length > 0
+  );
 });

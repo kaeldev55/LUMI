@@ -1,3 +1,4 @@
+
 import type {
   RuntimeCapabilityCheck
 } from "./runtime-capability-detector.js";
@@ -17,18 +18,9 @@ export function createRuntimeCapabilityChecks(
     {
       id: "world.events",
       description: "World lifecycle event API detected.",
-      probe: () => typeof worldApi.afterEvents?.worldLoad === "object"
-        && worldApi.afterEvents?.worldLoad !== null
-    },
-    {
-      id: "player.read",
-      description: "Player listing API detected; player data integration is still pending.",
-      probe: () => typeof worldApi.getAllPlayers === "function"
-    },
-    {
-      id: "world.read",
-      description: "Dimension access API detected; world data integration is still pending.",
-      probe: () => typeof worldApi.getDimension === "function"
+      probe: () =>
+        typeof worldApi.afterEvents?.worldLoad === "object" &&
+        worldApi.afterEvents.worldLoad !== null
     }
   ];
 }

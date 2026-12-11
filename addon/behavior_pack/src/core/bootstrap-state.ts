@@ -32,7 +32,7 @@ export class BootstrapStateManager {
       state: this.currentState,
       startedAt: this.startedAt,
       completedAt: this.completedAt,
-      lastError: this.lastError,
+      lastError: this.lastError
     };
   }
 
@@ -52,7 +52,7 @@ export class BootstrapStateManager {
   complete(state: "ready" | "partial"): void {
     if (!this.isRunning) {
       throw new Error(
-        `Cannot complete bootstrap from state: ${this.currentState}`,
+        `Cannot complete bootstrap from state: ${this.currentState}`
       );
     }
 
@@ -63,7 +63,7 @@ export class BootstrapStateManager {
   fail(error: unknown): void {
     if (!this.isRunning) {
       throw new Error(
-        `Cannot fail bootstrap from state: ${this.currentState}`,
+        `Cannot fail bootstrap from state: ${this.currentState}`
       );
     }
 

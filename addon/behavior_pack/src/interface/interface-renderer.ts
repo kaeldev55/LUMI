@@ -78,9 +78,30 @@ type RenderAction =
   | "toggle-confirmations"
   | "reset-settings";
 
+type ChatCommand =
+  | "help"
+  | "clear"
+  | "back"
+  | "unknown";
+
 const MAX_TRANSITIONS = 12;
 const MAX_CHAT_PREVIEW = 6;
 const MAX_MESSAGE_PREVIEW_LENGTH = 180;
+
+const CHAT_HELP_TEXT = [
+  "LUMI CHAT HELP",
+  "",
+  "You can send normal messages to LUMI.",
+  "",
+  "AVAILABLE COMMANDS",
+  "/help  - Show this help",
+  "/clear - Clear conversation history",
+  "/back  - Return to the main menu",
+  "",
+  "CURRENT MODE",
+  "Local Mode uses predefined local responses.",
+  "Cloud AI is not connected yet."
+].join("\n");
 
 export class InterfaceRenderer {
   private readonly controller: InterfaceController;
@@ -140,6 +161,7 @@ export class InterfaceRenderer {
           ).trim();
 
           if (message.length === 0) {
+            transitions++;
             continue;
           }
 
@@ -149,6 +171,44 @@ export class InterfaceRenderer {
           ) {
             this.controller.addSystemMessage(
               `Message is too long. Maximum length: ${INTERFACE_LIMITS.composerLength} characters.`
+            );
+
+            transitions++;
+            continue;
+          }
+
+          const command = this.resolveChatCommand(message);
+
+          if (command === "help") {
+            this.controller.addAssistantMessage(
+              CHAT_HELP_TEXT
+            );
+
+            transitions++;
+            continue;
+          }
+
+          if (command === "clear") {
+            this.controller.clearChat();
+
+            this.controller.addSystemMessage(
+              "Chat history cleared."
+            );
+
+            transitions++;
+            continue;
+          }
+
+          if (command === "back") {
+            this.controller.navigate("home");
+
+            transitions++;
+            continue;
+          }
+
+          if (command === "unknown") {
+            this.controller.addSystemMessage(
+              "Unknown chat command. Type /help to see available commands."
             );
 
             transitions++;
@@ -235,6 +295,31 @@ export class InterfaceRenderer {
     }
   }
 
+  private resolveChatCommand(
+    message: string
+  ): ChatCommand | undefined {
+    if (!message.startsWith("/")) {
+      return undefined;
+    }
+
+    const normalized = message.toLowerCase();
+
+    switch (normalized) {
+      case "/help":
+        return "help";
+
+      case "/clear":
+        return "clear";
+
+      case "/back":
+      case "/home":
+        return "back";
+
+      default:
+        return "unknown";
+    }
+  }
+
   private createDefinition(
     screen: InterfaceScreen,
     messages: ReadonlyArray<{
@@ -264,7 +349,7 @@ export class InterfaceRenderer {
           buttons: [],
           textInput: {
             label: "Message",
-            placeholder: "Ask LUMI anything...",
+            placeholder: "Message or type /help...",
             submitLabel: "Send"
           }
         };

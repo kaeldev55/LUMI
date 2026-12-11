@@ -3,6 +3,7 @@ import { world } from "@minecraft/server";
 
 import { LumiCore } from "./core/lumi-core.js";
 import { registerCoreModules } from "./core/register-modules.js";
+import { BootstrapStateManager } from "./core/bootstrap-state.js";
 import { lumiLogger } from "./core/logger.js";
 import { lumiPlatform } from "./platform/platform-adapter.js";
 import { lumiCapabilities } from "./platform/default-capabilities.js";
@@ -15,27 +16,16 @@ import {
 
 const LUMI_PREFIX = "§b[LUMI]§r";
 
-type BootstrapState =
-  | "idle"
-  | "starting"
-  | "ready"
-  | "partial"
-  | "failed";
-
 const lumi = new LumiCore();
+const bootstrap = new BootstrapStateManager();
 
 const capabilityDetector =
   new RuntimeCapabilityDetector(lumiCapabilities);
 
-let bootstrapState: BootstrapState = "idle";
-
 function initializeLumi(): void {
-  // Prevent duplicate or overlapping bootstrap attempts.
-  if (bootstrapState !== "idle") {
+  if (!bootstrap.begin()) {
     return;
   }
-
-  bootstrapState = "starting";
 
   try {
     lumiPlatform.markWorldReady();
@@ -70,19 +60,21 @@ function initializeLumi(): void {
     const coreState = lumi.start();
 
     if (coreState === "ready") {
-      bootstrapState = "ready";
+      bootstrap.complete("ready");
 
       world.sendMessage(
         `${LUMI_PREFIX} §aCore initialized successfully.`
       );
     } else if (coreState === "partial") {
-      bootstrapState = "partial";
+      bootstrap.complete("partial");
 
       world.sendMessage(
         `${LUMI_PREFIX} §eCore initialized with partial availability.`
       );
     } else {
-      bootstrapState = "failed";
+      bootstrap.fail(
+        new Error(`Core startup ended with state: ${coreState}`)
+      );
 
       world.sendMessage(
         `${LUMI_PREFIX} §cCore startup failed. Check Content Log.`
@@ -95,6 +87,11 @@ function initializeLumi(): void {
     lumiLogger.info(
       "bootstrap",
       `Core startup completed with state: ${coreState}`
+    );
+
+    lumiLogger.info(
+      "bootstrap",
+      `Bootstrap state: ${bootstrap.state}`
     );
 
     lumiLogger.info(
@@ -116,8 +113,13 @@ function initializeLumi(): void {
       "[LUMI] Diagnostics:",
       JSON.stringify(diagnostics)
     );
+
+    console.info(
+      "[LUMI] Bootstrap:",
+      JSON.stringify(bootstrap.snapshot)
+    );
   } catch (error) {
-    bootstrapState = "failed";
+    bootstrap.fail(error);
 
     lumiPlatform.markUnavailable();
 
@@ -133,6 +135,11 @@ function initializeLumi(): void {
 
     world.sendMessage(
       `${LUMI_PREFIX} §cInitialization error. Check Content Log.`
+    );
+
+    console.error(
+      "[LUMI] Bootstrap snapshot:",
+      JSON.stringify(bootstrap.snapshot)
     );
   }
 }

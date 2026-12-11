@@ -1,3 +1,4 @@
+
 import {
   ModuleRegistry,
   type LumiModule
@@ -8,6 +9,11 @@ import {
   type LumiDiagnostics
 } from "./diagnostics.js";
 
+import {
+  InitializationStateManager,
+  type InitializationSnapshot
+} from "./initialization-state.js";
+
 export type LumiCoreState =
   | "idle"
   | "starting"
@@ -17,6 +23,7 @@ export type LumiCoreState =
 
 export class LumiCore {
   private readonly registry = new ModuleRegistry();
+  private readonly initialization = new InitializationStateManager();
 
   private state: LumiCoreState = "idle";
 
@@ -35,6 +42,7 @@ export class LumiCore {
       return this.state;
     }
 
+    this.initialization.begin();
     this.state = "starting";
 
     try {
@@ -48,13 +56,16 @@ export class LumiCore {
         status => status === "failed"
       ).length;
 
-      this.state =
-        failed === 0 ? "ready" : "partial";
+      const partial = failed > 0;
+
+      this.initialization.complete(partial);
+      this.state = partial ? "partial" : "ready";
 
       return this.state;
     } catch (error) {
       console.error("[LUMI] Core startup failed:", error);
 
+      this.initialization.fail(error);
       this.state = "failed";
 
       return this.state;
@@ -63,6 +74,10 @@ export class LumiCore {
 
   getState(): LumiCoreState {
     return this.state;
+  }
+
+  getInitializationSnapshot(): InitializationSnapshot {
+    return this.initialization.snapshot;
   }
 
   getModuleStatuses() {

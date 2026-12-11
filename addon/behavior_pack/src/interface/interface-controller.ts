@@ -50,6 +50,13 @@ export class InterfaceController {
 
   sendMessage(): ChatMessage {
     const snapshot = this.state.getSnapshot();
+
+    if (!snapshot.isOpen) {
+      throw new Error(
+        "Cannot send a message while the interface is closed."
+      );
+    }
+
     const text = snapshot.composerText.trim();
 
     if (text.length === 0) {
@@ -89,11 +96,8 @@ export class InterfaceController {
       messages,
       messageCount: messages.length,
       canSendMessage:
+        snapshot.isOpen &&
         snapshot.composerText.trim().length > 0
     };
-  }
-
-  getStateManager(): InterfaceStateManager {
-    return this.state;
   }
 }

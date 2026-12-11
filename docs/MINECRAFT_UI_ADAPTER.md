@@ -1,16 +1,15 @@
 
 # Minecraft UI Adapter
 
-Version: 0.1.0
-Status: Adapter contract implemented, runtime integration pending.
+Version: 0.1.1
+
+Status: Adapter contract implemented.
+Runtime API binding pending.
 
 ## Purpose
 
-The Minecraft UI Adapter connects LUMI's abstract DialogPresenter
-contract to a Minecraft ActionForm-compatible implementation.
-
-It keeps Minecraft-specific form creation outside the interface
-renderer and controller.
+Connects the LUMI interface renderer to a Minecraft
+ActionForm-compatible implementation.
 
 ## Architecture
 
@@ -26,47 +25,42 @@ InterfaceController
 - Convert dialog definitions into action forms.
 - Apply title and body text.
 - Add buttons in their original order.
-- Display the form to the requested player.
+- Display forms to the requested player.
 - Return cancellation state.
 - Validate selection indices.
-- Propagate form errors to the renderer.
+- Propagate form errors.
 
 ## Platform Boundary
 
-The adapter currently depends on an injected MinecraftUIFactory.
+The adapter currently uses an injected MinecraftUIFactory.
 
 It does not directly import @minecraft/server-ui.
 
-This is intentional. The actual Minecraft API dependency must be
-validated against the supported Bedrock version range before
-runtime integration.
+This separation allows the interface contract to be tested
+without requiring the Minecraft runtime.
 
-## Limitations
+## Current Limitations
 
-- No actual Minecraft form is created by the mock factory.
+- Actual Minecraft API binding is not connected.
+- Dependency and root lockfile have not been updated.
 - No Android in-game test has been completed.
 - This is not a floating overlay.
-- This does not provide a persistent chat input.
-- This does not establish cloud connectivity.
+- Persistent chat input is not implemented.
+- Cloud connectivity is not established.
 
-## Tests
+## Next Integration Requirements
 
-The adapter test suite covers:
-
-- Presenter contract compatibility.
-- Form definition mapping.
-- Player forwarding.
-- Valid selections.
-- Canceled forms.
-- Invalid selections.
-- Invalid definitions.
-- Empty button labels.
-- Form error propagation.
+1. Confirm the supported @minecraft/server-ui version.
+2. Update the behavior pack dependency.
+3. Update the root package lockfile.
+4. Implement the concrete ActionFormData factory.
+5. Connect the renderer to a player interaction entry point.
+6. Validate in Minecraft Android.
 
 ## Completion Criteria
 
 - TypeScript compilation succeeds.
 - Adapter tests pass.
-- Existing interface renderer tests remain green.
-- Actual Minecraft UI integration remains a separate task.
-- 
+- Renderer tests pass.
+- Existing addon tests remain green.
+- Actual Minecraft runtime behavior is tested separately.

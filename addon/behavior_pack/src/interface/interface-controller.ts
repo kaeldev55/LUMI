@@ -9,8 +9,10 @@ import {
 
 import type {
   ChatMessage,
+  FloatingButtonSize,
   InterfaceScreen,
-  InterfaceSnapshot
+  InterfaceSnapshot,
+  NormalizedPosition
 } from "./ui-types.js";
 
 export interface InterfaceViewModel {
@@ -46,6 +48,38 @@ export class InterfaceController {
 
   setComposerText(value: string): void {
     this.state.setComposerText(value);
+  }
+
+  clearComposer(): void {
+    this.state.clearComposer();
+  }
+
+  setFloatingButtonVisible(visible: boolean): void {
+    this.state.setFloatingButtonVisible(visible);
+  }
+
+  setFloatingButtonLocked(locked: boolean): void {
+    this.state.setFloatingButtonLocked(locked);
+  }
+
+  setFloatingButtonSize(size: FloatingButtonSize): void {
+    this.state.setFloatingButtonSize(size);
+  }
+
+  setFloatingButtonOpacity(opacity: number): void {
+    this.state.setFloatingButtonOpacity(opacity);
+  }
+
+  setFloatingButtonGlow(enabled: boolean): void {
+    this.state.setFloatingButtonGlow(enabled);
+  }
+
+  setFloatingButtonPosition(position: NormalizedPosition): void {
+    this.state.setFloatingButtonPosition(position);
+  }
+
+  resetFloatingButtonPosition(): void {
+    this.state.resetFloatingButtonPosition();
   }
 
   setSystemNotifications(enabled: boolean): void {

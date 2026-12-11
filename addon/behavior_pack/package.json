@@ -1,3 +1,4 @@
+
 {
   "name": "@lumi/behavior-pack",
   "version": "0.1.0",
@@ -10,6 +11,7 @@
   },
   "devDependencies": {
     "@minecraft/server": "2.10.0",
+    "@minecraft/server-ui": "2.0.0",
     "typescript": "^5.8.3"
   }
 }

@@ -1,18 +1,23 @@
 
 import type {
   DialogFormDefinition,
-  DialogFormPresenter,
-  DialogFormResponse
+  DialogFormResponse,
+  DialogPresenter
 } from "./interface-renderer.js";
+
+export interface MinecraftActionFormResponse {
+  canceled: boolean;
+  selection?: number;
+}
 
 export interface MinecraftActionForm {
   title(value: string): MinecraftActionForm;
   body(value: string): MinecraftActionForm;
   button(value: string): MinecraftActionForm;
-  show(player: unknown): Promise<{
-    canceled: boolean;
-    selection?: number;
-  }>;
+
+  show(
+    player: unknown
+  ): Promise<MinecraftActionFormResponse>;
 }
 
 export interface MinecraftUIFactory {
@@ -20,7 +25,7 @@ export interface MinecraftUIFactory {
 }
 
 export class MinecraftUIDialogAdapter
-  implements DialogFormPresenter {
+  implements DialogPresenter {
   private readonly factory: MinecraftUIFactory;
 
   constructor(factory: MinecraftUIFactory) {
@@ -50,11 +55,13 @@ export class MinecraftUIDialogAdapter
       };
     }
 
+    const selection = response.selection;
+
     if (
-      !Number.isInteger(response.selection) ||
-      response.selection === undefined ||
-      response.selection < 0 ||
-      response.selection >= definition.buttons.length
+      selection === undefined ||
+      !Number.isInteger(selection) ||
+      selection < 0 ||
+      selection >= definition.buttons.length
     ) {
       throw new Error(
         "Minecraft UI returned an invalid selection."
@@ -63,7 +70,7 @@ export class MinecraftUIDialogAdapter
 
     return {
       canceled: false,
-      selection: response.selection
+      selection
     };
   }
 

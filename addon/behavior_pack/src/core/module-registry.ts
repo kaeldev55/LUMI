@@ -49,9 +49,28 @@ interface ModuleRecord {
 export class ModuleRegistry {
   private readonly modules = new Map<string, ModuleRecord>();
   private readonly resolver = new ModuleDependencyResolver();
+  private readonly lifecycleErrors: LifecycleError[] = [];
 
   private initializedOrder: string[] = [];
   private lifecycleState: RegistryLifecycleState = "idle";
+
+  private recordError(
+    type: LifecycleError["type"],
+    moduleId: string,
+    error: unknown
+  ): void {
+    const message =
+      error instanceof Error
+        ? error.message
+        : String(error);
+
+    this.lifecycleErrors.push({
+      type,
+      moduleId,
+      message,
+      timestamp: Date.now()
+    });
+  }
 
   register(module: LumiModule): void {
     if (this.lifecycleState !== "idle") {
@@ -131,6 +150,12 @@ export class ModuleRegistry {
           record.error =
             `Dependency "${failedDependency}" did not initialize.`;
 
+          this.recordError(
+            "dependency",
+            module.id,
+            record.error
+          );
+
           continue;
         }
 
@@ -151,6 +176,12 @@ export class ModuleRegistry {
             error instanceof Error
               ? error.message
               : String(error);
+
+          this.recordError(
+            "initialization",
+            module.id,
+            error
+          );
 
           record.resources.cleanup();
 
@@ -212,12 +243,23 @@ export class ModuleRegistry {
             ? error.message
             : String(error);
 
+        this.recordError(
+          "shutdown",
+          id,
+          error
+        );
+
         console.error(
           `[LUMI] Module shutdown failed: ${id}`,
           record.error
         );
       } finally {
-        record.resources.cleanup();
+        const cleanupErrors = record.resources.cleanup();
+
+        for (const cleanupError of cleanupErrors) {
+          this.lifecycleErrors.push(cleanupError);
+        }
+
         record.status = "stopped";
       }
     }
@@ -254,31 +296,9 @@ export class ModuleRegistry {
   }
 
   getLifecycleErrors(): LifecycleError[] {
-    const errors: LifecycleError[] = [];
-
-    for (const [id, record] of this.modules) {
-      errors.push(...record.resources.getCleanupErrors());
-
-      if (record.status === "failed" && record.error) {
-        errors.push({
-          type: "initialization",
-          moduleId: id,
-          message: record.error,
-          timestamp: Date.now()
-        });
-      }
-
-      if (record.status === "skipped" && record.error) {
-        errors.push({
-          type: "dependency",
-          moduleId: id,
-          message: record.error,
-          timestamp: Date.now()
-        });
-      }
-    }
-
-    return errors;
+    return this.lifecycleErrors.map(error => ({
+      ...error
+    }));
   }
 
   getCount(): number {

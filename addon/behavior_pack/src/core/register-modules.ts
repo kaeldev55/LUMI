@@ -10,11 +10,42 @@ import { playerModule } from "./modules/player.module.js";
 import { worldModule } from "./modules/world.module.js";
 
 export function registerCoreModules(core: LumiCore): void {
-  core.registerModule(coreDiagnosticsModule);
-  core.registerModule(eventBusModule);
-  core.registerModule(loggerModule);
-  core.registerModule(configModule);
-  core.registerModule(platformModule);
-  core.registerModule(playerModule);
-  core.registerModule(worldModule);
+  core.registerModule({
+    ...coreDiagnosticsModule,
+    required: true
+  });
+
+  core.registerModule({
+    ...eventBusModule,
+    required: true
+  });
+
+  core.registerModule({
+    ...loggerModule,
+    required: true
+  });
+
+  core.registerModule({
+    ...configModule,
+    required: true,
+    dependencies: ["logger"]
+  });
+
+  core.registerModule({
+    ...platformModule,
+    required: true,
+    dependencies: ["logger"]
+  });
+
+  core.registerModule({
+    ...playerModule,
+    required: false,
+    dependencies: ["logger", "platform"]
+  });
+
+  core.registerModule({
+    ...worldModule,
+    required: false,
+    dependencies: ["logger", "platform"]
+  });
 }

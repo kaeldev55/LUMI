@@ -22,6 +22,9 @@ export interface InterfacePreferences {
   floatingButtonOpacity: number;
   floatingButtonGlow: boolean;
   floatingButtonPosition: NormalizedPosition;
+
+  systemNotifications: boolean;
+  actionConfirmations: boolean;
 }
 
 export interface InterfaceSnapshot {

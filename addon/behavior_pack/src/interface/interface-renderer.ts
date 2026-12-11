@@ -7,6 +7,10 @@ import {
   LocalChatResponder
 } from "./local-chat-responder.js";
 
+import {
+  formatChatHistory
+} from "./chat-history-formatter.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -402,32 +406,10 @@ export class InterfaceRenderer {
       text: string;
     }>
   ): string {
-    if (messages.length === 0) {
-      return [
-        "LUMI LOCAL CHAT",
-        "",
-        "Local Mode is active.",
-        "Send a message to begin."
-      ].join("\n");
-    }
-
-    return [
-      "CONVERSATION",
-      "",
-      ...messages
-        .slice(-MAX_CHAT_PREVIEW)
-        .map(message => {
-          const role = message.role.toUpperCase();
-
-          const text = message.text
-            .replace(/\s+/g, " ")
-            .slice(0, MAX_MESSAGE_PREVIEW_LENGTH);
-
-          return `${role}:\n${text}`;
-        }),
-      "",
-      "MODE: LOCAL"
-    ].join("\n\n");
+    return formatChatHistory(messages, {
+      maxVisibleMessages: MAX_CHAT_PREVIEW,
+      maxMessageLength: MAX_MESSAGE_PREVIEW_LENGTH
+    });
   }
 
   private resolveAction(
@@ -446,6 +428,31 @@ export class InterfaceRenderer {
         "chat",
         "world",
         "settings",
+        "close"
+      ];
+
+      return actions[selection];
+    }
+
+    if (screen === "settings") {
+      const actions: RenderAction[] = [
+        "toggle-notifications",
+        "toggle-confirmations",
+        "reset-settings",
+        "home"
+      ];
+
+      return actions[selection];
+    }
+
+    if (selection === 0) {
+      return "home";
+    }
+
+    return undefined;
+  }
+}
+ "settings",
         "close"
       ];
 

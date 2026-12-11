@@ -6,43 +6,49 @@ import {
   MinecraftUIDialogAdapter
 } from "../scripts/interface/minecraft-ui-adapter.js";
 
-function createMockFactory(response) {
-  const captured = {
-    title: "",
-    body: "",
-    buttons: [],
-    player: null
-  };
+class MockActionForm {
+  constructor(response = {
+    canceled: false,
+    selection: 0
+  }) {
+    this.response = response;
+    this.titleValue = "";
+    this.bodyValue = "";
+    this.buttons = [];
+    this.shownTo = undefined;
+  }
 
-  const form = {
-    title(value) {
-      captured.title = value;
-      return this;
-    },
+  title(value) {
+    this.titleValue = value;
+    return this;
+  }
 
-    body(value) {
-      captured.body = value;
-      return this;
-    },
+  body(value) {
+    this.bodyValue = value;
+    return this;
+  }
 
-    button(value) {
-      captured.buttons.push(value);
-      return this;
-    },
+  button(value) {
+    this.buttons.push(value);
+    return this;
+  }
 
-    async show(player) {
-      captured.player = player;
-      return response;
-    }
-  };
+  async show(player) {
+    this.shownTo = player;
+    return this.response;
+  }
+}
 
-  return {
-    captured,
+class MockMinecraftUIFactory {
+  constructor(response) {
+    this.form = new MockActionForm(response);
+    this.created = 0;
+  }
 
-    createActionForm() {
-      return form;
-    }
-  };
+  createActionForm() {
+    this.created++;
+    return this.form;
+  }
 }
 
 const definition = {
@@ -55,70 +61,42 @@ const definition = {
   ]
 };
 
-test("Adapter implements the dialog presenter contract", () => {
-  const factory = createMockFactory({
+test("adapter creates and displays an action form", async () => {
+  const factory = new MockMinecraftUIFactory({
     canceled: false,
     selection: 1
   });
 
   const adapter = new MinecraftUIDialogAdapter(factory);
+  const player = { name: "TestPlayer" };
 
-  assert.equal(typeof adapter.show, "function");
-});
+  const result = await adapter.show(player, definition);
 
-test("Adapter builds a form using the supplied definition", async () => {
-  const factory = createMockFactory({
-    canceled: false,
-    selection: 0
-  });
-
-  const adapter = new MinecraftUIDialogAdapter(factory);
-  const player = { id: "test-player" };
-
-  await adapter.show(player, definition);
-
-  assert.equal(factory.captured.title, "LUMI");
-  assert.equal(
-    factory.captured.body,
-    "Choose a section."
-  );
-
-  assert.deepEqual(
-    factory.captured.buttons,
-    ["Chat", "World", "Settings"]
-  );
-
-  assert.equal(factory.captured.player, player);
-});
-
-test("Adapter returns a valid selection", async () => {
-  const factory = createMockFactory({
-    canceled: false,
-    selection: 2
-  });
-
-  const adapter = new MinecraftUIDialogAdapter(factory);
-
-  const result = await adapter.show(
-    {},
-    definition
-  );
+  assert.equal(factory.created, 1);
+  assert.equal(factory.form.titleValue, "LUMI");
+  assert.equal(factory.form.bodyValue, "Choose a section.");
+  assert.deepEqual(factory.form.buttons, [
+    "Chat",
+    "World",
+    "Settings"
+  ]);
+  assert.equal(factory.form.shownTo, player);
 
   assert.deepEqual(result, {
     canceled: false,
-    selection: 2
+    selection: 1
   });
 });
 
-test("Adapter preserves canceled responses", async () => {
-  const factory = createMockFactory({
+test("adapter preserves canceled responses", async () => {
+  const factory = new MockMinecraftUIFactory({
     canceled: true
   });
 
   const adapter = new MinecraftUIDialogAdapter(factory);
 
   const result = await adapter.show(
-    {},
+    { name: "TestPlayer" },
     definition
   );
 
@@ -127,8 +105,21 @@ test("Adapter preserves canceled responses", async () => {
   });
 });
 
-test("Adapter rejects an out-of-range selection", async () => {
-  const factory = createMockFactory({
+test("adapter rejects an undefined selection", async () => {
+  const factory = new MockMinecraftUIFactory({
+    canceled: false
+  });
+
+  const adapter = new MinecraftUIDialogAdapter(factory);
+
+  await assert.rejects(
+    adapter.show({}, definition),
+    /invalid selection/i
+  );
+});
+
+test("adapter rejects an out-of-range selection", async () => {
+  const factory = new MockMinecraftUIFactory({
     canceled: false,
     selection: 5
   });
@@ -136,87 +127,68 @@ test("Adapter rejects an out-of-range selection", async () => {
   const adapter = new MinecraftUIDialogAdapter(factory);
 
   await assert.rejects(
-    () => adapter.show({}, definition),
-    /invalid selection/
+    adapter.show({}, definition),
+    /invalid selection/i
   );
 });
 
-test("Adapter rejects a missing selection", async () => {
-  const factory = createMockFactory({
-    canceled: false
-  });
-
-  const adapter = new MinecraftUIDialogAdapter(factory);
-
-  await assert.rejects(
-    () => adapter.show({}, definition),
-    /invalid selection/
-  );
-});
-
-test("Adapter rejects an invalid dialog definition", async () => {
-  const factory = createMockFactory({
+test("adapter rejects a negative selection", async () => {
+  const factory = new MockMinecraftUIFactory({
     canceled: false,
-    selection: 0
+    selection: -1
   });
 
   const adapter = new MinecraftUIDialogAdapter(factory);
 
   await assert.rejects(
-    () => adapter.show({}, {
+    adapter.show({}, definition),
+    /invalid selection/i
+  );
+});
+
+test("adapter rejects an empty button list", async () => {
+  const factory = new MockMinecraftUIFactory();
+  const adapter = new MinecraftUIDialogAdapter(factory);
+
+  await assert.rejects(
+    adapter.show({}, {
       title: "LUMI",
-      body: "Invalid",
+      body: "Invalid form",
       buttons: []
     }),
-    /Invalid Minecraft dialog definition/
+    /invalid minecraft dialog definition/i
   );
+
+  assert.equal(factory.created, 0);
 });
 
-test("Adapter rejects empty button labels", async () => {
-  const factory = createMockFactory({
-    canceled: false,
-    selection: 0
-  });
-
+test("adapter rejects empty button labels", async () => {
+  const factory = new MockMinecraftUIFactory();
   const adapter = new MinecraftUIDialogAdapter(factory);
 
   await assert.rejects(
-    () => adapter.show({}, {
+    adapter.show({}, {
       title: "LUMI",
-      body: "Invalid button",
-      buttons: ["Chat", "  "]
+      body: "Invalid form",
+      buttons: ["Chat", "   "]
     }),
-    /non-empty strings/
+    /non-empty strings/i
   );
+
+  assert.equal(factory.created, 0);
 });
 
-test("Adapter propagates form errors", async () => {
-  const factory = {
-    createActionForm() {
-      return {
-        title() {
-          return this;
-        },
+test("adapter propagates form display errors", async () => {
+  const factory = new MockMinecraftUIFactory();
 
-        body() {
-          return this;
-        },
-
-        button() {
-          return this;
-        },
-
-        async show() {
-          throw new Error("Form unavailable");
-        }
-      };
-    }
+  factory.form.show = async () => {
+    throw new Error("Form display failed.");
   };
 
   const adapter = new MinecraftUIDialogAdapter(factory);
 
   await assert.rejects(
-    () => adapter.show({}, definition),
-    /Form unavailable/
+    adapter.show({}, definition),
+    /Form display failed/
   );
 });

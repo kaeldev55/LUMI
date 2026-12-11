@@ -48,6 +48,18 @@ export class InterfaceController {
     this.state.setComposerText(value);
   }
 
+  setSystemNotifications(enabled: boolean): void {
+    this.state.setSystemNotifications(enabled);
+  }
+
+  setActionConfirmations(enabled: boolean): void {
+    this.state.setActionConfirmations(enabled);
+  }
+
+  resetSettings(): void {
+    this.state.resetSettings();
+  }
+
   sendMessage(): ChatMessage {
     const snapshot = this.state.getSnapshot();
 

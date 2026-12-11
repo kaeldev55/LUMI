@@ -7,15 +7,28 @@ import type {
   InterfaceScreen
 } from "./ui-types.js";
 
+import {
+  INTERFACE_LIMITS
+} from "./ui-types.js";
+
+export interface DialogTextInput {
+  label: string;
+  placeholder: string;
+  submitLabel: string;
+}
+
 export interface DialogFormDefinition {
   title: string;
   body: string;
   buttons: string[];
+  textInput?: DialogTextInput;
 }
 
 export interface DialogFormResponse {
   canceled: boolean;
   selection?: number;
+  submitted?: boolean;
+  textValue?: string;
 }
 
 export interface DialogPresenter {
@@ -85,6 +98,39 @@ export class InterfaceRenderer {
             finalScreen: view.snapshot.activeScreen,
             transitions
           };
+        }
+
+        if (
+          view.snapshot.activeScreen === "chat" &&
+          response.submitted === true
+        ) {
+          const message = (
+            response.textValue ?? ""
+          ).trim();
+
+          if (message.length === 0) {
+            continue;
+          }
+
+          if (
+            message.length >
+            INTERFACE_LIMITS.composerLength
+          ) {
+            this.controller.addSystemMessage(
+              `Message is too long. Maximum length: ${INTERFACE_LIMITS.composerLength} characters.`
+            );
+
+            continue;
+          }
+
+          this.controller.setComposerText(message);
+          this.controller.sendMessage();
+
+          this.controller.addSystemMessage(
+            "Message received. AI connection is not connected yet."
+          );
+
+          continue;
         }
 
         const action = this.resolveAction(
@@ -160,9 +206,12 @@ export class InterfaceRenderer {
         return {
           title: "LUMI | Chat",
           body: this.createChatPreview(messages),
-          buttons: [
-            "Back to Home"
-          ]
+          buttons: [],
+          textInput: {
+            label: "Message",
+            placeholder: "Ask LUMI anything...",
+            submitLabel: "Send"
+          }
         };
 
       case "world":
@@ -194,7 +243,7 @@ export class InterfaceRenderer {
     }>
   ): string {
     if (messages.length === 0) {
-      return "No messages yet.\n\nChat input will be connected in a later stage.";
+      return "LUMI is ready.\n\nType a message below to start.";
     }
 
     const recentMessages = messages.slice(

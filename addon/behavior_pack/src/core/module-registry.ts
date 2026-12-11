@@ -1,11 +1,27 @@
+
+import type {
+  LifecycleError,
+  ModuleContext
+} from "./lifecycle-types.js";
+
+import { ModuleResourceManager } from "./resource-manager.js";
+import { ModuleDependencyResolver } from "./module-dependency-resolver.js";
+
 export type ModuleStatus =
   | "registered"
+  | "initializing"
   | "initialized"
-  | "failed";
+  | "failed"
+  | "skipped"
+  | "stopping"
+  | "stopped";
 
 export interface LumiModule {
   id: string;
-  initialize: () => void;
+  dependencies?: string[];
+  required?: boolean;
+  initialize: (context: ModuleContext) => void;
+  shutdown?: () => void;
 }
 
 export interface ModuleDiagnostic {
@@ -18,10 +34,13 @@ interface ModuleRecord {
   module: LumiModule;
   status: ModuleStatus;
   error?: string;
+  resources: ModuleResourceManager;
 }
 
 export class ModuleRegistry {
   private readonly modules = new Map<string, ModuleRecord>();
+  private readonly resolver = new ModuleDependencyResolver();
+  private initializedOrder: string[] = [];
 
   register(module: LumiModule): void {
     const id = module.id.trim();
@@ -34,22 +53,63 @@ export class ModuleRegistry {
       throw new Error(`Module already registered: ${id}`);
     }
 
+    const normalizedModule = {
+      ...module,
+      id
+    };
+
     this.modules.set(id, {
-      module,
-      status: "registered"
+      module: normalizedModule,
+      status: "registered",
+      resources: new ModuleResourceManager(id)
     });
   }
 
   initializeAll(): void {
-    for (const [id, record] of this.modules) {
-      if (record.status !== "registered") {
+    const registeredModules = Array.from(
+      this.modules.values(),
+      record => record.module
+    );
+
+    const orderedModules = this.resolver.resolve(
+      registeredModules
+    );
+
+    for (const module of orderedModules) {
+      const record = this.modules.get(module.id);
+
+      if (!record || record.status !== "registered") {
         continue;
       }
 
+      const failedDependency = (
+        module.dependencies ?? []
+      ).find(dependencyId => {
+        const dependency = this.modules.get(dependencyId);
+        return dependency?.status !== "initialized";
+      });
+
+      if (failedDependency) {
+        record.status = "skipped";
+        record.error =
+          `Dependency "${failedDependency}" did not initialize.`;
+
+        continue;
+      }
+
+      record.status = "initializing";
+
+      const context: ModuleContext = {
+        resources: record.resources
+      };
+
       try {
-        record.module.initialize();
+        module.initialize(context);
+
         record.status = "initialized";
         record.error = undefined;
+
+        this.initializedOrder.push(module.id);
       } catch (error) {
         record.status = "failed";
         record.error =
@@ -57,12 +117,49 @@ export class ModuleRegistry {
             ? error.message
             : "Unknown initialization error";
 
+        record.resources.cleanup();
+
         console.error(
-          `[LUMI] Module initialization failed: ${id}`,
+          `[LUMI] Module initialization failed: ${module.id}`,
           record.error
         );
       }
     }
+  }
+
+  shutdownAll(): void {
+    const shutdownOrder = [...this.initializedOrder].reverse();
+
+    for (const id of shutdownOrder) {
+      const record = this.modules.get(id);
+
+      if (!record || record.status !== "initialized") {
+        continue;
+      }
+
+      record.status = "stopping";
+
+      try {
+        record.module.shutdown?.();
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unknown shutdown error";
+
+        record.error = message;
+
+        console.error(
+          `[LUMI] Module shutdown failed: ${id}`,
+          message
+        );
+      } finally {
+        record.resources.cleanup();
+        record.status = "stopped";
+      }
+    }
+
+    this.initializedOrder = [];
   }
 
   getStatus(): Record<string, ModuleStatus> {
@@ -86,6 +183,34 @@ export class ModuleRegistry {
           : {})
       })
     );
+  }
+
+  getLifecycleErrors(): LifecycleError[] {
+    const errors: LifecycleError[] = [];
+
+    for (const [id, record] of this.modules) {
+      errors.push(...record.resources.getCleanupErrors());
+
+      if (record.status === "failed" && record.error) {
+        errors.push({
+          type: "initialization",
+          moduleId: id,
+          message: record.error,
+          timestamp: Date.now()
+        });
+      }
+
+      if (record.status === "skipped" && record.error) {
+        errors.push({
+          type: "dependency",
+          moduleId: id,
+          message: record.error,
+          timestamp: Date.now()
+        });
+      }
+    }
+
+    return errors;
   }
 
   getCount(): number {

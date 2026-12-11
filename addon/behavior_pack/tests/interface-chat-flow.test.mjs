@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -42,7 +43,7 @@ function createTestEnvironment(responses) {
   };
 }
 
-test("chat flow accepts a message and stores it", async () => {
+test("chat flow accepts a message and creates a local assistant reply", async () => {
   const {
     controller,
     presenter,
@@ -55,7 +56,7 @@ test("chat flow accepts a message and stores it", async () => {
     {
       canceled: false,
       submitted: true,
-      textValue: "Hello LUMI!"
+      textValue: "Halo LUMI!"
     },
     {
       canceled: true
@@ -71,14 +72,12 @@ test("chat flow accepts a message and stores it", async () => {
   const messages = controller.getMessages();
 
   assert.equal(messages.length, 2);
-  assert.equal(messages[0].role, "user");
-  assert.equal(messages[0].text, "Hello LUMI!");
 
-  assert.equal(messages[1].role, "system");
-  assert.match(
-    messages[1].text,
-    /AI connection is not connected yet/
-  );
+  assert.equal(messages[0].role, "user");
+  assert.equal(messages[0].text, "Halo LUMI!");
+
+  assert.equal(messages[1].role, "assistant");
+  assert.match(messages[1].text, /Halo/i);
 
   assert.equal(presenter.definitions.length, 3);
 
@@ -93,7 +92,12 @@ test("chat flow accepts a message and stores it", async () => {
 
   assert.match(
     presenter.definitions[2].body,
-    /Hello LUMI!/
+    /USER:\nHalo LUMI!/
+  );
+
+  assert.match(
+    presenter.definitions[2].body,
+    /ASSISTANT:/
   );
 });
 
@@ -150,4 +154,47 @@ test("chat flow rejects messages exceeding the input limit", async () => {
   assert.equal(messages.length, 1);
   assert.equal(messages[0].role, "system");
   assert.match(messages[0].text, /too long/i);
+});
+
+test("chat flow keeps multiple user and assistant messages", async () => {
+  const {
+    controller,
+    presenter,
+    renderer
+  } = createTestEnvironment([
+    {
+      canceled: false,
+      selection: 0
+    },
+    {
+      canceled: false,
+      submitted: true,
+      textValue: "Halo"
+    },
+    {
+      canceled: false,
+      submitted: true,
+      textValue: "Siapa kamu?"
+    },
+    {
+      canceled: true
+    }
+  ]);
+
+  const result = await renderer.render({});
+
+  assert.equal(result.status, "cancelled");
+
+  const messages = controller.getMessages();
+
+  assert.equal(messages.length, 4);
+  assert.equal(messages[0].role, "user");
+  assert.equal(messages[1].role, "assistant");
+  assert.equal(messages[2].role, "user");
+  assert.equal(messages[3].role, "assistant");
+
+  assert.match(
+    presenter.definitions[3].body,
+    /Siapa kamu/
+  );
 });

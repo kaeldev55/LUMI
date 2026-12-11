@@ -32,7 +32,7 @@ const RULES: ResponseRule[] = [
     matches: message =>
       /\b(bantuan|help|commands|fitur|features|bisa apa|what can you do)\b/.test(message),
     response:
-      "Saat ini aku bisa merespons sapaan, menjelaskan identitas dan mode LUMI, serta memberikan informasi bantuan dasar. Pembacaan dunia tersedia melalui menu World. Koneksi AI cloud belum aktif."
+      "Saat ini aku bisa merespons sapaan, menjelaskan identitas dan mode LUMI, serta memberikan informasi bantuan dasar. Local Mode aktif tanpa koneksi AI cloud. Pembacaan dunia tersedia melalui menu World."
   },
   {
     matches: message =>

@@ -1,37 +1,39 @@
 
 # LUMI Security Contract
 
-**Document:** 15A.6D  
-**Project:** LUMI | Minecraft AI Assistant  
-**Version:** 0.1.0  
-**Status:** Security Specification
+> **Document:** 15A.7D  
+> **Project:** LUMI | Minecraft AI Assistant  
+> **Version:** 0.1.1  
+> **Status:** Corrected Implementation Reference
 
 ---
 
 ## 1. Purpose
 
-This document defines the security requirements and trust boundaries for LUMI.
+This document describes the current security implementation and remaining security requirements of LUMI.
 
 It covers:
 
-- Backend and addon communication.
-- Client input validation.
+- Backend and addon trust boundaries.
+- Client identity and session ownership.
+- Input validation.
 - AI provider credential protection.
-- Session and context isolation.
 - Rate limits and usage quotas.
-- Module permissions.
-- Logging and diagnostic safety.
+- CORS and HTTP security headers.
+- Request tracking and logging.
+- Context isolation.
+- AI and action execution boundaries.
 - Platform limitations.
-- Security testing requirements.
+- Production security requirements.
 
-This document describes required security behavior. It does not claim that every requirement has already been implemented.
+This document distinguishes implemented controls from recommendations and unverified behavior.
 
 ## 2. Security Principles
 
 LUMI follows these principles:
 
 1. Never trust client-provided data by default.
-2. Validate all external input.
+2. Validate external input before processing.
 3. Keep provider credentials outside public addon packages.
 4. Minimize sensitive data collection.
 5. Separate AI-generated suggestions from executable actions.
@@ -43,22 +45,20 @@ LUMI follows these principles:
 
 ## 3. Trust Boundaries
 
-LUMI contains several distinct trust boundaries.
-
 ```text
 Minecraft Bedrock Addon
         |
         | Untrusted client input
         v
-Backend API
+Backend HTTP API
         |
-        | Validated application requests
+        | Validated request data
         v
-LUMI Backend Services
+Backend Services
         |
-        | Controlled provider requests
+        | Controlled provider request
         v
-AI Provider
+External AI Provider
 ```
 
 Additional boundaries:
@@ -67,11 +67,24 @@ Additional boundaries:
 - Addon modules to the action registry.
 - Backend services to session and context storage.
 - Backend services to external providers.
-- User-facing diagnostics to internal logs.
+- Internal diagnostics to public API responses.
 
 Data crossing a trust boundary must be validated before use.
 
 ## 4. Credential Protection
+
+### Current Implementation
+
+The AI provider configuration is read from backend environment variables:
+
+- `LUMI_AI_PROVIDER`
+- `LUMI_AI_BASE_URL`
+- `LUMI_AI_API_KEY`
+- `LUMI_AI_MODEL`
+
+The provider adapter sends the API key through the provider authorization header.
+
+The provider credential is not required by the addon API contract.
 
 ### Requirements
 
@@ -91,83 +104,253 @@ A client identifier is not an authentication credential.
 
 ## 5. Client Identity and Authentication
 
-The current backend uses a client-provided identifier for certain request and usage controls.
+### Current Implementation
 
-This identifier is not cryptographic authentication.
+The backend validates a supplied `x-lumi-client-id` header.
 
-Known limitations:
+The global format validation requires:
 
-- A client can potentially change its identifier.
+- 8 to 64 characters.
+- Letters, numbers, underscores, and hyphens.
+
+Route-level checks also require a non-empty identifier with a maximum length of 128 characters.
+
+The client identifier is used for:
+
+- Session ownership.
+- Rate-limit tracking.
+- Per-client quota tracking.
+
+### Security Limitations
+
+The client identifier is supplied by the client.
+
+It is not cryptographic authentication.
+
+Consequences:
+
+- A client can change its identifier.
 - A client can potentially impersonate another identifier.
-- Client-side identity alone cannot establish trusted ownership.
-- Current rate limiting and quotas must not be treated as strong abuse prevention.
-
-Until a stronger authentication mechanism exists, the backend must treat client identity as untrusted metadata.
+- Client-specific rate limits and quotas can be bypassed by changing identifiers.
+- Session ownership checks do not establish a trusted real-world identity.
 
 Do not describe the current client identifier as a secure login system.
 
+Authentication remains a future implementation requirement.
+
 ## 6. Session Isolation
 
-Session data must be isolated by the appropriate client ownership boundary.
+### Current Implementation
 
-Requirements:
+The session service:
 
-1. Validate session identifiers.
-2. Validate client ownership before accessing session data.
-3. Reject invalid or unknown sessions.
-4. Prevent accidental cross-session context exposure.
-5. Apply session expiration rules.
-6. Avoid returning internal session storage details.
-7. Do not assume that an identifier supplied by the client proves ownership.
+- Generates session identifiers using UUID v4.
+- Associates each session with a client identifier.
+- Checks ownership before returning or modifying session data.
+- Rejects missing, expired, or incorrectly owned sessions.
+- Removes associated world context when a session is deleted.
+- Clones stored and returned session data.
+
+Session lifetime is two hours.
+
+Maximum active sessions: 1,000.
+
+Maximum stored messages per session: 20.
+
+### Security Limitations
 
 Session storage is currently in-memory.
 
 Consequences:
 
-- Session data may disappear after a backend restart.
-- Session state is not automatically shared across backend instances.
-- In-memory storage must not be treated as durable storage.
+- Session data disappears after backend restart.
+- Session state is not shared automatically across backend instances.
+- Session ownership relies on an untrusted client identifier.
+- Session identifiers must not be treated as authentication credentials.
 
 ## 7. Context and World Data Protection
 
-World context may contain information about a player's current Minecraft environment.
+### Current Implementation
 
-Requirements:
+The backend validates world context before storing it.
 
-- Validate context payloads before processing.
-- Enforce payload size limits.
-- Reject malformed data.
-- Apply context expiration rules.
-- Avoid storing unnecessary world information.
-- Do not expose context from unrelated sessions.
-- Do not treat client-reported world data as independently verified.
+Validation includes:
 
-The addon must only provide data through explicitly supported integration contracts.
+- Allowed object properties.
+- Expected data types.
+- Numeric ranges.
+- String length limits.
+- Nearby entity count.
+- Position structure.
+- Navigation target structure.
+- Serialized context size.
+
+Current limits:
+
+| Property | Limit |
+|---|---:|
+| Context lifetime | 60 seconds |
+| Serialized context size | 8 KB |
+| Nearby entities | 20 |
+| Dimension string | 64 characters |
+| Biome and weather strings | 100 characters |
+| Player health | 0 to 1,000 |
+| Player hunger | 0 to 100 |
+| Environment time | 0 to 24,000 |
+
+Context is associated with a session ID.
+
+The backend validates session ownership before context retrieval, submission, or deletion.
+
+Stored and returned context data is cloned.
+
+### Security Limitations
+
+- Context storage is in-memory.
+- Context does not survive backend restart.
+- Client-reported world information is not independently verified.
+- Context validation does not prove that the submitted information is truthful.
 
 LUMI must not claim access to arbitrary game data, private files, or unrelated addons.
 
-## 8. Input Validation
+## 8. Input Validation and HTTP Protection
 
-Every external request must be validated.
+### Current Implementation
 
-Validation should cover:
+The backend applies the following controls:
 
-- Required fields.
-- Field types.
-- String length.
-- Numeric ranges.
-- Allowed enum values.
-- Payload size.
-- Identifier format.
-- Unexpected or malformed structures.
+| Control | Current Behavior |
+|---|---|
+| JSON parser | Strict JSON parsing |
+| Request body limit | 16 KB |
+| HTTP methods | GET, POST, DELETE, OPTIONS |
+| Content type | JSON required for POST, PUT, PATCH |
+| Client ID format | Validated when supplied |
+| Session ID header | UUID v4 validation when supplied |
+| Chat message | Maximum 2,000 characters |
+| World context | Explicit structure validation |
+| Context payload | Maximum 8 KB |
 
-Invalid input must be rejected before it reaches sensitive operations.
+Malformed JSON returns `400 INVALID_JSON`.
 
-AI-generated content must also be treated as untrusted input.
+Oversized request bodies return `413 PAYLOAD_TOO_LARGE`.
 
-## 9. AI and Action Security
+Unsupported methods return `405 METHOD_NOT_ALLOWED`.
 
-AI output must never receive unrestricted execution privileges.
+Unsupported content types return `415 UNSUPPORTED_MEDIA_TYPE`.
+
+Invalid client identifiers and session identifier headers are rejected before route processing.
+
+### Additional Requirements
+
+- Validate every external request.
+- Reject malformed structures.
+- Validate numeric ranges and string lengths.
+- Reject unexpected context properties.
+- Never trust AI-generated content as executable input.
+- Keep validation independent of AI instructions.
+
+## 9. CORS and HTTP Security Headers
+
+### CORS Implementation
+
+Allowed origins are configured using:
+
+`LUMI_CORS_ORIGINS`
+
+The value is interpreted as a comma-separated list of allowed origins.
+
+Current behavior:
+
+- Requests without an Origin header continue without CORS origin validation.
+- Requests with an unlisted Origin are rejected with `403 CORS_ORIGIN_DENIED`.
+- Allowed origins receive `Access-Control-Allow-Origin`.
+- Allowed methods are GET, POST, DELETE, and OPTIONS.
+- Allowed request headers include Content-Type and LUMI request identifiers.
+- The X-Request-ID response header is exposed to allowed browser clients.
+- Allowed OPTIONS requests receive HTTP 204.
+
+CORS is a browser access policy. It is not authentication and does not protect the API against non-browser clients.
+
+### Security Headers
+
+The backend currently sets:
+
+| Header | Value |
+|---|---|
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` |
+| `Cache-Control` | `no-store` |
+
+The Express `X-Powered-By` header is disabled.
+
+Do not assume additional headers such as HSTS or Content-Security-Policy are implemented unless separately verified.
+
+## 10. Rate Limits and Usage Quotas
+
+### Rate Limiting
+
+Current implementation:
+
+| Setting | Value |
+|---|---:|
+| Window | 60 seconds |
+| Maximum requests | 10 per client ID |
+| Maximum tracked identifiers | 10,000 |
+
+Rate limiting is applied to:
+
+- Chat endpoints.
+- Session endpoints.
+- Context endpoints.
+
+Exceeded limits return:
+
+`429 RATE_LIMIT_EXCEEDED`
+
+The response includes a `Retry-After` header.
+
+### Daily Quotas
+
+Current default values:
+
+| Setting | Default |
+|---|---:|
+| Client daily limit | 20 |
+| Global daily limit | 500 |
+| Maximum tracked clients | 10,000 |
+
+The limits can be configured through:
+
+- `LUMI_DAILY_REQUEST_LIMIT`
+- `LUMI_GLOBAL_DAILY_LIMIT`
+
+Daily quota middleware is applied to chat requests.
+
+Quota counters are in-memory and reset according to the backend's UTC date calculation.
+
+### Security Limitations
+
+- Client-controlled identifiers can be changed.
+- In-memory counters are not durable.
+- Counters are not shared across backend instances.
+- Rate limits and quotas do not replace authentication.
+- The current limits are not sufficient protection against determined abuse.
+
+Public beta quotas should remain conservative until actual operating costs are understood.
+
+## 11. AI and Action Security
+
+### Current Backend Boundary
+
+The backend sends validated chat messages and available world context to the configured AI provider.
+
+Provider credentials remain in backend configuration.
+
+The current chat API does not grant the AI provider direct access to Minecraft runtime operations.
+
+### Future Action System Requirements
 
 The action system must follow this boundary:
 
@@ -178,13 +361,16 @@ User Request
 AI Suggests Action
      |
      v
-Action Registry
+Registered Action
      |
      v
 Schema Validation
      |
      v
 Permission Check
+     |
+     v
+Capability Check
      |
      v
 Execution Handler
@@ -203,12 +389,12 @@ Requirements:
 6. Apply execution timeouts.
 7. Return structured success or failure results.
 8. Never execute arbitrary AI-generated code.
-9. Never allow AI output to bypass addon capability checks.
-10. Keep dangerous or unsupported operations unavailable by default.
+9. Never allow AI output to bypass capability checks.
+10. Keep unsupported operations unavailable by default.
 
-AI suggestions and executable actions must remain separate concepts.
+The action execution system remains a future integration task. These requirements must not be described as fully implemented.
 
-## 10. Module Permissions
+## 12. Module Permissions and Platform Capabilities
 
 Each module must declare its required capabilities.
 
@@ -220,41 +406,25 @@ The module system must:
 - Keep unavailable modules isolated.
 - Report permission or capability failures clearly.
 
+Capability states must distinguish:
+
+- Available.
+- Unavailable.
+- Unverified.
+
 An unverified platform capability must not be treated as available.
 
-## 11. Rate Limits and Usage Quotas
+## 13. Network and Transport Security
 
-The backend currently includes rate limiting and usage quotas.
+### Current Provider Configuration
 
-Known limitations:
+The AI provider adapter requires HTTPS for remote provider URLs.
 
-- Client-controlled identifiers can be changed.
-- In-memory counters are not durable.
-- Counters are not automatically shared across multiple backend instances.
-- These controls do not replace authentication.
+HTTP is permitted only for localhost.
 
-Requirements for future production hardening:
+Provider URLs containing embedded credentials, query strings, or fragments are rejected.
 
-- Use trusted identity where available.
-- Enforce limits on the server.
-- Apply request and payload limits.
-- Prevent unlimited automatic retries.
-- Monitor unusual request patterns.
-- Define safe quota reset behavior.
-
-Public beta quotas should remain conservative until actual operating costs are understood.
-
-## 12. Network and Transport Security
-
-Requirements:
-
-- Use HTTPS for public production API communication.
-- Validate server responses.
-- Reject malformed responses.
-- Apply request timeouts.
-- Avoid sending credentials through insecure channels.
-- Do not interpret network failure as successful execution.
-- Do not assume that a transport is supported without platform validation.
+Provider requests use a configured timeout of 30 seconds.
 
 ### Android Platform Boundary
 
@@ -264,11 +434,50 @@ The standard Minecraft Bedrock Android client does not provide the same networki
 
 Cloud connectivity remains unverified until a supported transport is implemented and tested on the target device.
 
-## 13. Logging and Privacy
+### Requirements
 
-Logs must contain only information necessary for diagnostics.
+- Use HTTPS for public production API communication.
+- Validate server responses.
+- Reject malformed responses.
+- Apply request timeouts.
+- Avoid sending credentials through insecure channels.
+- Do not interpret network failure as successful execution.
+- Do not assume transport support without platform validation.
 
-Never log:
+## 14. Request Tracking and Logging
+
+### Request Tracking
+
+The backend accepts an optional `x-request-id` header.
+
+A supplied identifier is accepted only when it matches the configured 8 to 64 character pattern.
+
+Otherwise, the backend generates a UUID.
+
+The identifier is returned through:
+
+`X-Request-ID`
+
+The response envelope may also include `requestId`.
+
+A request ID is diagnostic metadata, not an authentication token.
+
+### Request Logging
+
+The current HTTP request logger records:
+
+- Request identifier.
+- HTTP method.
+- Request path.
+- Response status code.
+- Request duration.
+- Timestamp.
+
+The request logger does not intentionally record request bodies or authorization headers.
+
+### Requirements
+
+Logs must not contain:
 
 - API keys.
 - Passwords.
@@ -285,9 +494,7 @@ Diagnostic output must not expose:
 - Provider secrets.
 - Private session contents.
 
-User-facing errors should remain understandable without exposing internal implementation details.
-
-## 14. Dependency and Supply Chain Security
+## 15. Dependency and Supply Chain Security
 
 Project dependencies must be managed carefully.
 
@@ -301,9 +508,13 @@ Requirements:
 - Review generated code before merging.
 - Keep build and release workflows reproducible where practical.
 
+The CI workflow currently includes a dependency security audit.
+
+A successful dependency audit does not prove that every dependency or application behavior is secure.
+
 Public releases must not include development credentials or local environment files.
 
-## 15. Repository and Release Security
+## 16. Repository and Release Security
 
 Before a public release:
 
@@ -312,12 +523,13 @@ Before a public release:
 - Review generated packages.
 - Verify manifest and dependency metadata.
 - Review permissions and capabilities.
-- Confirm that debug output does not expose sensitive information.
-- Confirm that release artifacts match the intended source revision.
+- Confirm debug output does not expose sensitive information.
+- Confirm release artifacts match the intended source revision.
+- Review dependency audit results.
 
 A successful CI build does not by itself prove that a release is secure.
 
-## 16. Security Failure Behavior
+## 17. Security Failure Behavior
 
 When a security check fails:
 
@@ -328,23 +540,31 @@ When a security check fails:
 5. Keep unrelated functionality operational when possible.
 6. Do not silently bypass the failed security check.
 
-## 17. Known Security Limitations
+Security failures must not be hidden by fabricated success responses.
+
+## 18. Known Security Limitations
 
 | Area | Current Understanding |
 |---|---|
 | Client identity | Client-controlled, not authentication |
+| Session ownership | Validated using client ID |
 | Session storage | In-memory |
+| Context storage | In-memory |
 | Usage quotas | In-memory |
 | Rate limiting | Not sufficient against identity spoofing |
-| Provider credentials | Backend-side configuration |
+| CORS | Origin allowlist, not authentication |
+| HTTP security headers | Basic headers implemented |
+| Provider credentials | Backend environment configuration |
+| Provider transport | HTTPS required for remote provider |
 | Android cloud transport | Unverified |
 | Floating overlay | Unverified |
-| Action execution system | Specification and future integration work |
+| Action execution system | Future integration work |
+| Persistent authentication | Not implemented |
 | Production security audit | Not completed |
 
-These limitations must remain visible until they are resolved and verified.
+These limitations must remain visible until resolved and verified.
 
-## 18. Security Verification Checklist
+## 19. Security Verification Checklist
 
 Before production release:
 
@@ -355,6 +575,8 @@ Before production release:
 - [ ] Verify payload size limits.
 - [ ] Verify rate-limit behavior.
 - [ ] Verify quota enforcement.
+- [ ] Verify CORS behavior.
+- [ ] Verify HTTP security headers.
 - [ ] Verify error responses do not leak secrets.
 - [ ] Verify action schema validation.
 - [ ] Verify permission checks.
@@ -367,6 +589,6 @@ Before production release:
 ---
 
 **Document Owner:** LUMI Project  
-**Roadmap Reference:** 15A.6D  
-**Previous Specification:** 15A.6C Error Contract  
-**Next Specification:** 15A.6E Integration Documentation
+**Roadmap Reference:** 15A.7D  
+**Previous Document:** 15A.7C Error Contract Correction  
+**Next Task:** 15A.7E Integration Documentation Correction

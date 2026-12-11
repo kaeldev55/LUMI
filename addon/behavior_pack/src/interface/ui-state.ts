@@ -48,6 +48,46 @@ function clonePreferences(
   };
 }
 
+function validateBoolean(
+  value: unknown,
+  label: string
+): asserts value is boolean {
+  if (typeof value !== "boolean") {
+    throw new Error(`${label} must be a boolean.`);
+  }
+}
+
+function validatePosition(
+  position: unknown
+): asserts position is NormalizedPosition {
+  if (
+    typeof position !== "object" ||
+    position === null
+  ) {
+    throw new Error("Position must be an object.");
+  }
+
+  const candidate = position as {
+    x?: unknown;
+    y?: unknown;
+  };
+
+  if (
+    typeof candidate.x !== "number" ||
+    typeof candidate.y !== "number" ||
+    !Number.isFinite(candidate.x) ||
+    !Number.isFinite(candidate.y) ||
+    candidate.x < 0 ||
+    candidate.x > 1 ||
+    candidate.y < 0 ||
+    candidate.y > 1
+  ) {
+    throw new Error(
+      "Position coordinates must be normalized between 0 and 1."
+    );
+  }
+}
+
 export class InterfaceStateManager {
   private isOpen = false;
   private activeScreen: InterfaceScreen = "home";
@@ -112,11 +152,15 @@ export class InterfaceStateManager {
   }
 
   setFloatingButtonVisible(visible: boolean): void {
+    validateBoolean(visible, "Floating button visibility");
+
     this.preferences.floatingButtonVisible = visible;
     this.revision++;
   }
 
   setFloatingButtonLocked(locked: boolean): void {
+    validateBoolean(locked, "Floating button lock state");
+
     this.preferences.floatingButtonLocked = locked;
     this.revision++;
   }
@@ -132,6 +176,7 @@ export class InterfaceStateManager {
 
   setFloatingButtonOpacity(opacity: number): void {
     if (
+      typeof opacity !== "number" ||
       !Number.isFinite(opacity) ||
       opacity < 0.35 ||
       opacity > 1
@@ -146,6 +191,8 @@ export class InterfaceStateManager {
   }
 
   setFloatingButtonGlow(enabled: boolean): void {
+    validateBoolean(enabled, "Floating button glow");
+
     this.preferences.floatingButtonGlow = enabled;
     this.revision++;
   }
@@ -159,18 +206,7 @@ export class InterfaceStateManager {
       );
     }
 
-    if (
-      !Number.isFinite(position.x) ||
-      !Number.isFinite(position.y) ||
-      position.x < 0 ||
-      position.x > 1 ||
-      position.y < 0 ||
-      position.y > 1
-    ) {
-      throw new Error(
-        "Position coordinates must be normalized between 0 and 1."
-      );
-    }
+    validatePosition(position);
 
     this.preferences.floatingButtonPosition = {
       x: position.x,
@@ -181,6 +217,12 @@ export class InterfaceStateManager {
   }
 
   resetFloatingButtonPosition(): void {
+    if (this.preferences.floatingButtonLocked) {
+      throw new Error(
+        "Floating button position is locked."
+      );
+    }
+
     this.preferences.floatingButtonPosition = {
       x: 0.92,
       y: 0.5
@@ -190,11 +232,15 @@ export class InterfaceStateManager {
   }
 
   setSystemNotifications(enabled: boolean): void {
+    validateBoolean(enabled, "System notifications");
+
     this.preferences.systemNotifications = enabled;
     this.revision++;
   }
 
   setActionConfirmations(enabled: boolean): void {
+    validateBoolean(enabled, "Action confirmations");
+
     this.preferences.actionConfirmations = enabled;
     this.revision++;
   }

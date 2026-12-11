@@ -25,6 +25,7 @@ export type LumiCoreState =
 
 export class LumiCore {
   private readonly registry = new ModuleRegistry();
+
   private readonly initialization =
     new InitializationStateManager();
 
@@ -56,7 +57,7 @@ export class LumiCore {
 
       if (registryState === "failed") {
         throw new Error(
-          "Module registry initialization failed."
+          "One or more required modules failed to initialize."
         );
       }
 
@@ -101,9 +102,12 @@ export class LumiCore {
         "[LUMI] Core shutdown failed:",
         error
       );
-    } finally {
-      this.state = "stopped";
     }
+
+    this.state =
+      this.registry.getLifecycleState() === "failed"
+        ? "failed"
+        : "stopped";
 
     return this.state;
   }

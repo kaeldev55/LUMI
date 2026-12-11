@@ -19,7 +19,9 @@ export type LumiCoreState =
   | "starting"
   | "ready"
   | "partial"
-  | "failed";
+  | "failed"
+  | "stopping"
+  | "stopped";
 
 export class LumiCore {
   private readonly registry = new ModuleRegistry();
@@ -52,14 +54,14 @@ export class LumiCore {
         this.registry.getStatus()
       );
 
-      const failed = statuses.filter(
-        status => status === "failed"
-      ).length;
+      const hasFailures = statuses.some(
+        status =>
+          status === "failed" ||
+          status === "skipped"
+      );
 
-      const partial = failed > 0;
-
-      this.initialization.complete(partial);
-      this.state = partial ? "partial" : "ready";
+      this.initialization.complete(hasFailures);
+      this.state = hasFailures ? "partial" : "ready";
 
       return this.state;
     } catch (error) {
@@ -70,6 +72,25 @@ export class LumiCore {
 
       return this.state;
     }
+  }
+
+  shutdown(): LumiCoreState {
+    if (
+      this.state === "stopping" ||
+      this.state === "stopped"
+    ) {
+      return this.state;
+    }
+
+    this.state = "stopping";
+
+    try {
+      this.registry.shutdownAll();
+    } finally {
+      this.state = "stopped";
+    }
+
+    return this.state;
   }
 
   getState(): LumiCoreState {
@@ -86,6 +107,10 @@ export class LumiCore {
 
   getModuleCount(): number {
     return this.registry.getCount();
+  }
+
+  getLifecycleErrors() {
+    return this.registry.getLifecycleErrors();
   }
 
   getDiagnostics(): LumiDiagnostics {

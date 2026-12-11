@@ -1,0 +1,99 @@
+
+import {
+  InterfaceStateManager
+} from "./ui-state.js";
+
+import {
+  ChatStore
+} from "./chat-store.js";
+
+import type {
+  ChatMessage,
+  InterfaceScreen,
+  InterfaceSnapshot
+} from "./ui-types.js";
+
+export interface InterfaceViewModel {
+  snapshot: InterfaceSnapshot;
+  messages: ChatMessage[];
+  messageCount: number;
+  canSendMessage: boolean;
+}
+
+export class InterfaceController {
+  private readonly state: InterfaceStateManager;
+  private readonly chat: ChatStore;
+
+  constructor(
+    state: InterfaceStateManager = new InterfaceStateManager(),
+    chat: ChatStore = new ChatStore()
+  ) {
+    this.state = state;
+    this.chat = chat;
+  }
+
+  open(screen: InterfaceScreen = "home"): void {
+    this.state.open(screen);
+  }
+
+  close(): void {
+    this.state.close();
+  }
+
+  navigate(screen: InterfaceScreen): void {
+    this.state.navigate(screen);
+  }
+
+  setComposerText(value: string): void {
+    this.state.setComposerText(value);
+  }
+
+  sendMessage(): ChatMessage {
+    const snapshot = this.state.getSnapshot();
+    const text = snapshot.composerText.trim();
+
+    if (text.length === 0) {
+      throw new Error("Cannot send an empty message.");
+    }
+
+    const message = this.chat.addUserMessage(text);
+
+    this.state.clearComposer();
+    this.state.navigate("chat");
+
+    return message;
+  }
+
+  addAssistantMessage(text: string): ChatMessage {
+    return this.chat.addAssistantMessage(text);
+  }
+
+  addSystemMessage(text: string): ChatMessage {
+    return this.chat.addSystemMessage(text);
+  }
+
+  clearChat(): void {
+    this.chat.clear();
+  }
+
+  getMessages(): ChatMessage[] {
+    return this.chat.getMessages();
+  }
+
+  getViewModel(): InterfaceViewModel {
+    const snapshot = this.state.getSnapshot();
+    const messages = this.chat.getMessages();
+
+    return {
+      snapshot,
+      messages,
+      messageCount: messages.length,
+      canSendMessage:
+        snapshot.composerText.trim().length > 0
+    };
+  }
+
+  getStateManager(): InterfaceStateManager {
+    return this.state;
+  }
+}

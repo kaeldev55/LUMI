@@ -452,28 +452,3 @@ export class InterfaceRenderer {
     return undefined;
   }
 }
- "settings",
-        "close"
-      ];
-
-      return actions[selection];
-    }
-
-    if (screen === "settings") {
-      const actions: RenderAction[] = [
-        "toggle-notifications",
-        "toggle-confirmations",
-        "reset-settings",
-        "home"
-      ];
-
-      return actions[selection];
-    }
-
-    if (selection === 0) {
-      return "home";
-    }
-
-    return undefined;
-  }
-}

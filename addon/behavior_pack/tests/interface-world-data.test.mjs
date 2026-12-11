@@ -77,10 +77,12 @@ test("World screen displays live player identity and position", async () => {
   assert.match(worldScreen.body, /120\.50/);
   assert.match(worldScreen.body, /64\.00/);
   assert.match(worldScreen.body, /-32\.25/);
+
   assert.match(
     worldScreen.body,
     /minecraft:overworld/
   );
+
   assert.match(
     worldScreen.body,
     /Live data received/
@@ -135,7 +137,9 @@ test("World screen reports partial player data", async () => {
   const body = presenter.definitions[1].body;
 
   assert.match(body, /PartialTester/);
-  assert.match(body, /Coordinates/);
+  assert.match(body, /X: 10\.00/);
+  assert.match(body, /Y: 70\.00/);
+  assert.match(body, /Z: 20\.00/);
   assert.match(body, /Dimension: Unavailable/);
   assert.match(body, /Partially available/);
 });

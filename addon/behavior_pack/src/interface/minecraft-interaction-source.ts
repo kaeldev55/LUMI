@@ -18,7 +18,7 @@ export type ScriptEventCallback = (
 export interface ScriptEventSignalLike {
   subscribe(
     callback: ScriptEventCallback
-  ): ScriptEventCallback;
+  ): void;
 
   unsubscribe(
     callback: ScriptEventCallback
@@ -61,11 +61,10 @@ export class MinecraftPlayerInteractionSource
       listener(entity);
     };
 
-    const registeredCallback =
-      this.signal.subscribe(callback);
+    this.signal.subscribe(callback);
 
     return () => {
-      this.signal.unsubscribe(registeredCallback);
+      this.signal.unsubscribe(callback);
     };
   }
 }

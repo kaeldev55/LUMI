@@ -12,6 +12,12 @@ export interface ChatHistoryFormatOptions {
 const DEFAULT_VISIBLE_MESSAGES = 6;
 const DEFAULT_MESSAGE_LENGTH = 180;
 
+const CHAT_COMMANDS = [
+  "/help  - Show chat commands",
+  "/clear - Clear conversation history",
+  "/back  - Return to the main menu"
+];
+
 export function formatChatHistory(
   messages: ReadonlyArray<ChatHistoryEntry>,
   options: ChatHistoryFormatOptions = {}
@@ -41,7 +47,10 @@ export function formatChatHistory(
       "LUMI LOCAL CHAT",
       "",
       "Local Mode is active.",
-      "Send a message to begin."
+      "Send a message to begin.",
+      "",
+      "CHAT COMMANDS",
+      ...CHAT_COMMANDS
     ].join("\n");
   }
 
@@ -79,7 +88,11 @@ export function formatChatHistory(
     lines.push(`${role}:`, preview, "");
   }
 
-  lines.push("MODE: LOCAL");
+  lines.push(
+    "MODE: LOCAL",
+    "",
+    "COMMANDS: /help | /clear | /back"
+  );
 
   return lines.join("\n");
 }

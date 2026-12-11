@@ -6,7 +6,7 @@ import {
   MinecraftPlayerInteractionSource
 } from "../scripts/interface/minecraft-interaction-source.js";
 
-class MockChatSignal {
+class MockScriptEventSignal {
   callback = undefined;
   unsubscribed = false;
 
@@ -27,105 +27,91 @@ class MockChatSignal {
   }
 }
 
-class MockScheduler {
-  callbacks = [];
-
-  run(callback) {
-    this.callbacks.push(callback);
-  }
-
-  flush() {
-    for (const callback of this.callbacks.splice(0)) {
-      callback();
-    }
-  }
-}
-
-test("source captures the LUMI command", () => {
-  const signal = new MockChatSignal();
-  const scheduler = new MockScheduler();
+test("source captures the LUMI script event", () => {
+  const signal = new MockScriptEventSignal();
   const received = [];
 
   const source = new MinecraftPlayerInteractionSource(
-    signal,
-    scheduler
+    signal
   );
 
   source.subscribe(player => received.push(player));
 
-  const player = { name: "Tester" };
-
-  const event = {
-    message: "!lumi",
-    sender: player,
-    cancel: false
+  const player = {
+    typeId: "minecraft:player",
+    name: "Tester"
   };
 
-  signal.emit(event);
-
-  assert.equal(event.cancel, true);
-  assert.equal(received.length, 0);
-
-  scheduler.flush();
+  signal.emit({
+    id: "lumi:open",
+    sourceEntity: player
+  });
 
   assert.deepEqual(received, [player]);
 });
 
-test("source ignores unrelated chat messages", () => {
-  const signal = new MockChatSignal();
-  const scheduler = new MockScheduler();
+test("source ignores unrelated script events", () => {
+  const signal = new MockScriptEventSignal();
   const received = [];
 
   const source = new MinecraftPlayerInteractionSource(
-    signal,
-    scheduler
-  );
-
-  source.subscribe(player => received.push(player));
-
-  const event = {
-    message: "hello everyone",
-    sender: { name: "Tester" },
-    cancel: false
-  };
-
-  signal.emit(event);
-
-  assert.equal(event.cancel, false);
-  assert.equal(scheduler.callbacks.length, 0);
-  assert.equal(received.length, 0);
-});
-
-test("source accepts command case-insensitively", () => {
-  const signal = new MockChatSignal();
-  const scheduler = new MockScheduler();
-  const received = [];
-
-  const source = new MinecraftPlayerInteractionSource(
-    signal,
-    scheduler
+    signal
   );
 
   source.subscribe(player => received.push(player));
 
   signal.emit({
-    message: "  !LUMI  ",
-    sender: "player-1",
-    cancel: false
+    id: "other:command",
+    sourceEntity: {
+      typeId: "minecraft:player"
+    }
   });
 
-  scheduler.flush();
-
-  assert.deepEqual(received, ["player-1"]);
+  assert.equal(received.length, 0);
 });
 
-test("source unsubscribes from chat events", () => {
-  const signal = new MockChatSignal();
-  const scheduler = new MockScheduler();
+test("source ignores non-player event sources", () => {
+  const signal = new MockScriptEventSignal();
+  const received = [];
 
   const source = new MinecraftPlayerInteractionSource(
-    signal,
-    scheduler
+    signal
+  );
+
+  source.subscribe(player => received.push(player));
+
+  signal.emit({
+    id: "lumi:open",
+    sourceEntity: {
+      typeId: "minecraft:zombie"
+    }
+  });
+
+  assert.equal(received.length, 0);
+});
+
+test("source ignores events without an entity", () => {
+  const signal = new MockScriptEventSignal();
+  const received = [];
+
+  const source = new MinecraftPlayerInteractionSource(
+    signal
+  );
+
+  source.subscribe(player => received.push(player));
+
+  signal.emit({
+    id: "lumi:open"
+  });
+
+  assert.equal(received.length, 0);
+});
+
+test("source unsubscribes correctly", () => {
+  const signal = new MockScriptEventSignal();
+
+  const source = new MinecraftPlayerInteractionSource(
+    signal
   );
 
   const unsubscribe = source.subscribe(() => {});

@@ -1,4 +1,3 @@
-
 import {
   WorldEnvironmentService,
   type WorldEnvironmentClock,
@@ -29,13 +28,29 @@ export class WorldRuntimeAdapter {
     source: WorldEnvironmentSource | null = null,
     clock?: WorldEnvironmentClock
   ) {
+    if (source !== null && typeof source !== "function") {
+      throw new Error("Invalid world runtime source.");
+    }
+
+    if (clock !== undefined && typeof clock !== "function") {
+      throw new Error("Invalid world runtime clock.");
+    }
+
     this.service = source
       ? new WorldEnvironmentService(source, clock)
       : null;
   }
 
-  isAvailable(): boolean {
+  hasSource(): boolean {
     return this.service !== null;
+  }
+
+  isRuntimeVerified(): boolean {
+    return false;
+  }
+
+  isAvailable(): boolean {
+    return this.isRuntimeVerified();
   }
 
   read(): WorldRuntimeAdapterResult {

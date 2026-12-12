@@ -1,27 +1,32 @@
+
 # Inventory Summary Formatter
 
-**Version:** 0.1.0  
-**Phase:** 15C.9D  
+**Version:** 0.2.0  
+**Phase:** 15C.9F  
 **Module:** LUMI Interface
 
 ---
 
 ## 1. Overview
 
-Inventory Summary Formatter converts raw player inventory data into a readable summary.
+Inventory Summary Formatter converts player inventory snapshots into structured and readable summaries.
 
-It groups item stacks with identical Minecraft type IDs.
+The formatter does not modify inventory contents or perform gameplay actions.
 
 ## 2. Features
 
-- Groups identical item types.
+- Groups identical Minecraft item types.
 - Calculates total amount per item type.
 - Counts item stacks.
-- Tracks original slot positions.
+- Tracks original inventory slot positions.
 - Sorts item types by total amount.
 - Limits visible item types.
 - Preserves partial and truncated states.
 - Handles unavailable inventory data.
+- Rejects unsafe numeric values.
+- Rejects malformed item entries.
+- Limits item type ID length.
+- Validates inventory slot boundaries.
 
 ## 3. Main Functions
 
@@ -33,20 +38,34 @@ Creates a structured inventory summary.
 
 Creates formatted text lines for the LUMI interface.
 
-## 4. Data Structure
+Default visible item limit: 8.
 
-Each summarized item contains:
+Maximum visible item limit: 128.
 
-- typeId
-- totalAmount
-- stackCount
-- slots
+## 4. Data Validation
+
+The formatter validates:
+
+- Item type ID.
+- Item amount.
+- Inventory slot.
+- Inventory metadata.
+- Display limit.
+
+Numeric values must be safe integers.
+
+Item type IDs must not exceed 128 characters.
+
+Invalid entries are skipped and mark the summary as partially available.
 
 ## 5. Safety
 
-- Validates display limits.
 - Does not modify inventory contents.
 - Does not execute inventory operations.
+- Does not expose arbitrary item objects.
+- Prevents unsafe numeric aggregation.
+- Rejects item slots outside inventory bounds.
+- Handles malformed entries without terminating the formatter.
 - Preserves unavailable inventory status.
 
 ## 6. Tests
@@ -64,7 +83,24 @@ Coverage:
 - Truncated inventory.
 - Display limits.
 - Empty inventory.
+- Unsafe numeric values.
+- Invalid item IDs.
+- Invalid inventory slots.
+- Malformed item entries.
+- Invalid snapshot metadata.
 
-## 7. Commit
+## 7. Scope
 
-`feat(interface): add inventory summary formatter`
+This module is a read-only presentation utility.
+
+It does not provide:
+
+- Item movement.
+- Item deletion.
+- Item crafting.
+- Inventory modification.
+- Persistent inventory storage.
+
+## 8. Commit
+
+`fix(interface): harden inventory summary validation`

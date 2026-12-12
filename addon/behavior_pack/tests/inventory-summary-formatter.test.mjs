@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -127,7 +128,6 @@ test("Formats inventory summary", () => {
   ]);
 
   const lines = formatInventorySummary(snapshot);
-
   const output = lines.join("\n");
 
   assert.match(output, /Unique item types: 1/);
@@ -186,4 +186,89 @@ test("Rejects invalid display limits", () => {
     () => formatInventorySummary(snapshot, 129),
     RangeError
   );
+
+  assert.throws(
+    () => formatInventorySummary(
+      snapshot,
+      Number.MAX_SAFE_INTEGER + 1
+    ),
+    RangeError
+  );
+});
+
+test("Rejects unsafe item amounts", () => {
+  const snapshot = createSnapshot([
+    {
+      slot: 0,
+      typeId: "minecraft:diamond",
+      amount: Number.MAX_SAFE_INTEGER + 1
+    }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.totalItems, 0);
+  assert.equal(result.items.length, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Rejects item IDs that exceed the supported length", () => {
+  const snapshot = createSnapshot([
+    {
+      slot: 0,
+      typeId: `minecraft:${"a".repeat(200)}`,
+      amount: 10
+    }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.items.length, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Rejects item slots outside inventory bounds", () => {
+  const snapshot = createSnapshot([
+    {
+      slot: 36,
+      typeId: "minecraft:diamond",
+      amount: 10
+    }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.items.length, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Marks summary partial when snapshot metadata is invalid", () => {
+  const snapshot = {
+    ...createSnapshot([]),
+    totalSlots: Number.MAX_SAFE_INTEGER + 1
+  };
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.available, true);
+  assert.equal(result.totalSlots, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Handles malformed item entries without throwing", () => {
+  const snapshot = createSnapshot([
+    null,
+    "invalid-entry",
+    {
+      slot: 0,
+      typeId: "minecraft:diamond",
+      amount: 5
+    }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.totalItems, 5);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.partial, true);
 });

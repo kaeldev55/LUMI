@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -81,7 +80,7 @@ test("World screen displays health and hunger", async () => {
   assert.match(body, /VITALS/);
   assert.match(body, /Health: 18/);
   assert.match(body, /Hunger: 14/);
-  assert.match(body, /Vitals status: Live data received/);
+  assert.match(body, /Vitals status: Available/);
 });
 
 test("World screen marks missing vitals as unavailable", async () => {
@@ -111,7 +110,7 @@ test("World screen marks missing vitals as unavailable", async () => {
 
   assert.match(body, /Health: Unavailable/);
   assert.match(body, /Hunger: Unavailable/);
-  assert.match(body, /Vitals status: Partially available/);
+  assert.match(body, /Vitals status: Unavailable/);
 });
 
 test("World screen supports partially available vitals", async () => {
@@ -154,6 +153,7 @@ test("World screen handles a player without component access", async () => {
 
   assert.match(body, /Health: Unavailable/);
   assert.match(body, /Hunger: Unavailable/);
+  assert.match(body, /Vitals status: Unavailable/);
 });
 
 test("World screen handles invalid component values", async () => {
@@ -176,4 +176,5 @@ test("World screen handles invalid component values", async () => {
 
   assert.match(body, /Health: Unavailable/);
   assert.match(body, /Hunger: Unavailable/);
+  assert.match(body, /Vitals status: Unavailable/);
 });

@@ -97,41 +97,44 @@ async function renderWorld(configuration) {
   return presenter.definitions[1].body;
 }
 
-function expectedOverall(configuration) {
-  const identity = configuration.identity;
-  const position = configuration.position;
-  const dimension = configuration.dimension;
-
-  const vitals =
-    configuration.health || configuration.hunger;
-
-  const inventory = configuration.inventory;
-
-  const availableCategories = [
-    identity,
-    position,
-    dimension,
-    vitals,
-    inventory
-  ];
-
-  if (availableCategories.every(Boolean)) {
-    return "Available";
-  }
-
-  if (availableCategories.some(Boolean)) {
-    return "Partially available";
-  }
-
-  return "Unavailable";
-}
-
 function expectedVitals(configuration) {
   if (configuration.health && configuration.hunger) {
     return "Available";
   }
 
   if (configuration.health || configuration.hunger) {
+    return "Partially available";
+  }
+
+  return "Unavailable";
+}
+
+function expectedOverall(configuration) {
+  const states = [
+    configuration.identity
+      ? "Available"
+      : "Unavailable",
+
+    configuration.position
+      ? "Available"
+      : "Unavailable",
+
+    configuration.dimension
+      ? "Available"
+      : "Unavailable",
+
+    expectedVitals(configuration),
+
+    configuration.inventory
+      ? "Available"
+      : "Unavailable"
+  ];
+
+  if (states.every(state => state === "Available")) {
+    return "Available";
+  }
+
+  if (states.some(state => state !== "Unavailable")) {
     return "Partially available";
   }
 

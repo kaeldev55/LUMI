@@ -26,6 +26,10 @@ import {
   formatInventorySummary
 } from "./inventory-summary-formatter.js";
 
+import {
+  createWorldDataAvailability
+} from "./world-data-availability.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -33,6 +37,10 @@ import type {
 import {
   INTERFACE_LIMITS
 } from "./ui-types.js";
+
+import type {
+  DataAvailabilityState
+} from "./world-data-availability.js";
 
 export interface DialogTextInput {
   label: string;
@@ -112,6 +120,21 @@ const CHAT_HELP_TEXT = [
   "Local Mode uses predefined local responses.",
   "Cloud AI is not connected yet."
 ].join("\n");
+
+function formatAvailability(
+  state: DataAvailabilityState
+): string {
+  switch (state) {
+    case "available":
+      return "Available";
+
+    case "partial":
+      return "Partially available";
+
+    case "unavailable":
+      return "Unavailable";
+  }
+}
 
 export class InterfaceRenderer {
   private readonly controller: InterfaceController;
@@ -372,26 +395,14 @@ export class InterfaceRenderer {
   private createWorldPreview(
     player: unknown
   ): string {
-    if (
-      typeof player !== "object" ||
-      player === null
-    ) {
-      return [
-        "PLAYER DATA",
-        "Status: Unavailable",
-        "",
-        "Minecraft did not provide player data to LUMI.",
-        "",
-        "VITALS",
-        "Health: Unavailable",
-        "Hunger: Unavailable",
-        "",
-        "INVENTORY",
-        "Status: Unavailable"
-      ].join("\n");
-    }
+    const validPlayer =
+      typeof player === "object" &&
+      player !== null;
 
-    const data = player as RuntimePlayerData;
+    const data = validPlayer
+      ? player as RuntimePlayerData
+      : {};
+
     const vitals = readPlayerVitals(player);
     const inventory = readPlayerInventory(player);
 
@@ -400,6 +411,9 @@ export class InterfaceRenderer {
       data.name.trim().length > 0
         ? data.name
         : "Unknown";
+
+    const identityAvailable =
+      name !== "Unknown";
 
     const location = data.location;
     const dimensionId = data.dimension?.id;
@@ -431,9 +445,20 @@ export class InterfaceRenderer {
       typeof dimensionId === "string" &&
       dimensionId.trim().length > 0;
 
+    const availability = createWorldDataAvailability({
+      identityAvailable,
+      positionAvailable: validPosition,
+      dimensionAvailable: validDimension,
+      healthAvailable: vitals.healthAvailable,
+      hungerAvailable: vitals.hungerAvailable,
+      inventoryAvailable: inventory.available,
+      inventoryPartial: inventory.partial
+    });
+
     const lines = [
       "PLAYER DATA",
       `Gamertag: ${name}`,
+      `Identity status: ${formatAvailability(availability.identity)}`,
       ""
     ];
 
@@ -443,12 +468,14 @@ export class InterfaceRenderer {
         `X: ${x.toFixed(2)}`,
         `Y: ${y.toFixed(2)}`,
         `Z: ${z.toFixed(2)}`,
+        `Position status: ${formatAvailability(availability.position)}`,
         ""
       );
     } else {
       lines.push(
         "POSITION",
         "Coordinates: Unavailable",
+        `Position status: ${formatAvailability(availability.position)}`,
         ""
       );
     }
@@ -460,6 +487,7 @@ export class InterfaceRenderer {
           ? dimensionId
           : "Unavailable"
       }`,
+      `Dimension status: ${formatAvailability(availability.dimension)}`,
       "",
       "VITALS",
       `Health: ${
@@ -472,11 +500,7 @@ export class InterfaceRenderer {
           ? vitals.hunger
           : "Unavailable"
       }`,
-      `Vitals status: ${
-        vitals.healthAvailable && vitals.hungerAvailable
-          ? "Live data received"
-          : "Partially available"
-      }`,
+      `Vitals status: ${formatAvailability(availability.vitals)}`,
       ""
     );
 
@@ -486,11 +510,14 @@ export class InterfaceRenderer {
 
     lines.push(
       "",
-      `Data status: ${
-        validPosition && validDimension
-          ? "Live data received"
-          : "Partially available"
-      }`
+      "WORLD DATA AVAILABILITY",
+      `Identity: ${formatAvailability(availability.identity)}`,
+      `Position: ${formatAvailability(availability.position)}`,
+      `Dimension: ${formatAvailability(availability.dimension)}`,
+      `Vitals: ${formatAvailability(availability.vitals)}`,
+      `Inventory: ${formatAvailability(availability.inventory)}`,
+      "",
+      `Overall data status: ${formatAvailability(availability.overall)}`
     );
 
     return lines.join("\n");

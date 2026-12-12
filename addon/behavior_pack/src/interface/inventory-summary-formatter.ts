@@ -83,20 +83,33 @@ export function summarizePlayerInventory(
     snapshot.failedSlots
   ) ? snapshot.failedSlots : 0;
 
+  const accountingTotal =
+    occupiedSlots + emptySlots + failedSlots;
+
+  const accountingSafe =
+    Number.isSafeInteger(accountingTotal);
+
   const countersValid =
     isSafeNonNegativeInteger(snapshot.totalSlots) &&
     isSafeNonNegativeInteger(snapshot.scannedSlots) &&
     isSafeNonNegativeInteger(snapshot.occupiedSlots) &&
     isSafeNonNegativeInteger(snapshot.emptySlots) &&
     isSafeNonNegativeInteger(snapshot.failedSlots) &&
+    accountingSafe &&
     scannedSlots <= totalSlots &&
-    scannedSlots ===
-      occupiedSlots + emptySlots + failedSlots;
+    scannedSlots === accountingTotal;
+
+  const expectedTruncated =
+    countersValid && totalSlots > scannedSlots;
+
+  const truncationValid =
+    typeof snapshot.truncated === "boolean" &&
+    snapshot.truncated === expectedTruncated;
 
   const metadataInvalid =
     !countersValid ||
+    !truncationValid ||
     typeof snapshot.partial !== "boolean" ||
-    typeof snapshot.truncated !== "boolean" ||
     !Array.isArray(snapshot.items);
 
   const sourceItems = Array.isArray(snapshot.items)
@@ -112,7 +125,8 @@ export function summarizePlayerInventory(
   let partial =
     metadataInvalid ||
     snapshot.partial === true ||
-    failedSlots > 0;
+    failedSlots > 0 ||
+    expectedTruncated;
 
   for (const item of sourceItems) {
     if (
@@ -203,7 +217,7 @@ export function summarizePlayerInventory(
   return {
     available: true,
     partial,
-    truncated: snapshot.truncated === true,
+    truncated: expectedTruncated,
     totalSlots,
     scannedSlots,
     occupiedSlots,

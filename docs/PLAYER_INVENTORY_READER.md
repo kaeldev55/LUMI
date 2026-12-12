@@ -85,3 +85,24 @@ Test files:
 ## 8. Commit
 
 `feat(interface): add player inventory reader`
+
+## Inventory Slot Accounting
+
+The inventory reader tracks four slot counters:
+
+- `scannedSlots`
+- `occupiedSlots`
+- `emptySlots`
+- `failedSlots`
+
+The accounting invariant is:
+
+`scannedSlots = occupiedSlots + emptySlots + failedSlots`
+
+A failed slot is never counted as an empty slot.
+
+The reader marks the snapshot as partial when one or more slots fail validation or access.
+
+Truncated scans are also marked as partial.
+
+The reader does not modify inventory contents.

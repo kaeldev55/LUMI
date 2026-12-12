@@ -45,6 +45,10 @@ import {
 } from "./interface/minecraft-interaction-source.js";
 
 import {
+  WorldAwarenessDialogPresenter
+} from "./interface/world-awareness-dialog-presenter.js";
+
+import {
   WorldEnvironmentSessionRuntime
 } from "./world/world-environment-session-runtime.js";
 
@@ -86,9 +90,15 @@ const dialogAdapter = new MinecraftUIDialogAdapter(
   minecraftUIFactory
 );
 
+const worldAwarenessPresenter =
+  new WorldAwarenessDialogPresenter(
+    dialogAdapter,
+    worldAwarenessProvider
+  );
+
 const interfaceRenderer = new InterfaceRenderer(
   interfaceController,
-  dialogAdapter
+  worldAwarenessPresenter
 );
 
 const interactionSource =

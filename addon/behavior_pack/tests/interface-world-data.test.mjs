@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -38,19 +37,18 @@ function createEnvironment(responses) {
   };
 }
 
+function openWorldResponses() {
+  return [
+    { canceled: false, selection: 1 },
+    { canceled: true }
+  ];
+}
+
 test("World screen displays live player identity and position", async () => {
   const {
     presenter,
     renderer
-  } = createEnvironment([
-    {
-      canceled: false,
-      selection: 1
-    },
-    {
-      canceled: true
-    }
-  ]);
+  } = createEnvironment(openWorldResponses());
 
   const player = {
     name: "LumiTester",
@@ -77,15 +75,15 @@ test("World screen displays live player identity and position", async () => {
   assert.match(worldScreen.body, /120\.50/);
   assert.match(worldScreen.body, /64\.00/);
   assert.match(worldScreen.body, /-32\.25/);
+  assert.match(worldScreen.body, /minecraft:overworld/);
+
+  assert.match(worldScreen.body, /Identity status: Available/);
+  assert.match(worldScreen.body, /Position status: Available/);
+  assert.match(worldScreen.body, /Dimension status: Available/);
 
   assert.match(
     worldScreen.body,
-    /minecraft:overworld/
-  );
-
-  assert.match(
-    worldScreen.body,
-    /Live data received/
+    /Overall data status: Partially available/
   );
 });
 
@@ -93,37 +91,23 @@ test("World screen handles unavailable player data", async () => {
   const {
     presenter,
     renderer
-  } = createEnvironment([
-    {
-      canceled: false,
-      selection: 1
-    },
-    {
-      canceled: true
-    }
-  ]);
+  } = createEnvironment(openWorldResponses());
 
   await renderer.render(null);
 
-  assert.match(
-    presenter.definitions[1].body,
-    /Status: Unavailable/
-  );
+  const body = presenter.definitions[1].body;
+
+  assert.match(body, /Identity status: Unavailable/);
+  assert.match(body, /Position status: Unavailable/);
+  assert.match(body, /Dimension status: Unavailable/);
+  assert.match(body, /Overall data status: Unavailable/);
 });
 
 test("World screen reports partial player data", async () => {
   const {
     presenter,
     renderer
-  } = createEnvironment([
-    {
-      canceled: false,
-      selection: 1
-    },
-    {
-      canceled: true
-    }
-  ]);
+  } = createEnvironment(openWorldResponses());
 
   await renderer.render({
     name: "PartialTester",
@@ -141,5 +125,6 @@ test("World screen reports partial player data", async () => {
   assert.match(body, /Y: 70\.00/);
   assert.match(body, /Z: 20\.00/);
   assert.match(body, /Dimension: Unavailable/);
-  assert.match(body, /Partially available/);
+  assert.match(body, /Dimension status: Unavailable/);
+  assert.match(body, /Overall data status: Partially available/);
 });

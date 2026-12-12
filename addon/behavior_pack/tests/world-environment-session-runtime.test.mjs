@@ -39,8 +39,8 @@ function createSignal() {
         callback = handler;
       }
     },
-    emit() {
-      callback?.({});
+    emit(event = {}) {
+      callback?.(event);
     }
   };
 }
@@ -123,4 +123,85 @@ test("Exposes the last capture result", () => {
 
   assert.equal(result.success, true);
   assert.equal(runtime.getLastResult()?.success, true);
+});
+
+test("Performs an initial capture when runtime starts", () => {
+  const runtime = new WorldEnvironmentSessionRuntime();
+  const event = createSignal();
+
+  const started = runtime.start(
+    event.signal,
+    createWorld(),
+    createPlayer
+  );
+
+  assert.equal(started, true);
+  assert.notEqual(runtime.getLatest(), null);
+});
+
+test("Reads the initial snapshot through the environment query", () => {
+  const runtime = new WorldEnvironmentSessionRuntime();
+  const event = createSignal();
+
+  runtime.start(
+    event.signal,
+    createWorld(),
+    createPlayer
+  );
+
+  const snapshot = runtime.getLatest();
+  assert.notEqual(snapshot, null);
+
+  const result = runtime.readEnvironment(
+    snapshot.capturedAt + 100
+  );
+
+  assert.equal(result.status, "fresh");
+
+  if (result.status === "fresh") {
+    assert.equal(result.ageMs, 100);
+    assert.equal(result.snapshot.runtimeVerified, false);
+  }
+});
+
+test("Reports stale environment snapshots", () => {
+  const runtime = new WorldEnvironmentSessionRuntime(
+    undefined,
+    1000
+  );
+
+  const result = runtime.capture(
+    createWorld(),
+    createPlayer,
+    5000
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(
+    runtime.readEnvironment(6500).status,
+    "stale"
+  );
+});
+
+test("Reports empty environment before first capture", () => {
+  const runtime = new WorldEnvironmentSessionRuntime();
+
+  assert.equal(
+    runtime.readEnvironment(1000).status,
+    "empty"
+  );
+});
+
+test("Uses the same session for capture and query", () => {
+  const runtime = new WorldEnvironmentSessionRuntime();
+
+  runtime.capture(
+    createWorld(),
+    createPlayer,
+    1000
+  );
+
+  const result = runtime.readEnvironment(1500);
+
+  assert.equal(result.status, "fresh");
 });

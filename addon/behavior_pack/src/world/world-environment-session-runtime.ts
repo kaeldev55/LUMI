@@ -12,7 +12,7 @@ export interface WorldPlayerSpawnSignal {
 }
 
 export type WorldEnvironmentPlayerProvider =
-  () => unknown;
+  (event?: unknown) => unknown;
 
 export class WorldEnvironmentSessionRuntime {
   private readonly session: WorldEnvironmentSession;
@@ -52,9 +52,14 @@ export class WorldEnvironmentSessionRuntime {
 
     try {
       const signal = spawnSignal as WorldPlayerSpawnSignal;
+      const providePlayer =
+        playerProvider as WorldEnvironmentPlayerProvider;
 
-      signal.subscribe(() => {
-        this.capture(worldSource, playerProvider);
+      signal.subscribe((event: unknown) => {
+        this.capture(
+          worldSource,
+          () => providePlayer(event)
+        );
       });
 
       this.started = true;

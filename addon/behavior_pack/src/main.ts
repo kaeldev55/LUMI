@@ -44,6 +44,10 @@ import {
   MinecraftPlayerInteractionSource
 } from "./interface/minecraft-interaction-source.js";
 
+import {
+  WorldEnvironmentSessionRuntime
+} from "./world/world-environment-session-runtime.js";
+
 import type {
   MinecraftUIFactory,
   MinecraftActionForm,
@@ -59,6 +63,9 @@ const capabilityDetector =
   new RuntimeCapabilityDetector(lumiCapabilities);
 
 const interfaceController = new InterfaceController();
+
+const worldEnvironmentRuntime =
+  new WorldEnvironmentSessionRuntime();
 
 const minecraftUIFactory: MinecraftUIFactory = {
   createActionForm: () =>
@@ -109,6 +116,69 @@ function safeSendMessage(message: string): void {
   }
 }
 
+function initializeWorldEnvironmentRuntime(): void {
+  try {
+    const worldApi = world as unknown as {
+      afterEvents?: {
+        playerSpawn?: unknown;
+      };
+      getTimeOfDay?: () => number;
+      getDay?: () => number;
+    };
+
+    const clockSource = {
+      getTimeOfDay: (): number => {
+        if (typeof worldApi.getTimeOfDay !== "function") {
+          throw new Error("World time API unavailable.");
+        }
+
+        return worldApi.getTimeOfDay.call(world);
+      },
+
+      getDay: (): number => {
+        if (typeof worldApi.getDay !== "function") {
+          throw new Error("World day API unavailable.");
+        }
+
+        return worldApi.getDay.call(world);
+      }
+    };
+
+    const started = worldEnvironmentRuntime.start(
+      worldApi.afterEvents?.playerSpawn,
+      clockSource,
+      (event: unknown): unknown => {
+        if (
+          typeof event !== "object" ||
+          event === null ||
+          !("player" in event)
+        ) {
+          return undefined;
+        }
+
+        return event.player;
+      }
+    );
+
+    if (started) {
+      lumiLogger.info(
+        "world",
+        "World environment session runtime subscribed to player spawn."
+      );
+    } else {
+      lumiLogger.warn(
+        "world",
+        "World environment session runtime could not subscribe to player spawn."
+      );
+    }
+  } catch (error) {
+    safeLogError(
+      "World environment runtime initialization failed.",
+      error
+    );
+  }
+}
+
 function initializeLumi(): void {
   if (!bootstrap.begin()) {
     return;
@@ -154,6 +224,8 @@ function initializeLumi(): void {
         "LUMI Core startup failed."
       );
     }
+
+    initializeWorldEnvironmentRuntime();
 
     const interfaceStarted = interfaceRuntime.start();
 

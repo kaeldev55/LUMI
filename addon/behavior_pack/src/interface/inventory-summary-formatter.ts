@@ -104,8 +104,11 @@ export function summarizePlayerInventory(
     : [];
 
   const grouped = new Map<string, InventorySummaryItem>();
+  const seenSlots = new Set<number>();
 
   let totalItems = 0;
+  let validItemCount = 0;
+
   let partial =
     metadataInvalid ||
     snapshot.partial === true ||
@@ -127,11 +130,18 @@ export function summarizePlayerInventory(
       !isSafeNonNegativeInteger(item.amount) ||
       item.amount === 0 ||
       !isSafeNonNegativeInteger(item.slot) ||
-      item.slot >= totalSlots
+      item.slot >= scannedSlots
     ) {
       partial = true;
       continue;
     }
+
+    if (seenSlots.has(item.slot)) {
+      partial = true;
+      continue;
+    }
+
+    seenSlots.add(item.slot);
 
     const nextTotalItems = totalItems + item.amount;
 
@@ -170,6 +180,11 @@ export function summarizePlayerInventory(
     }
 
     totalItems = nextTotalItems;
+    validItemCount++;
+  }
+
+  if (validItemCount !== occupiedSlots) {
+    partial = true;
   }
 
   const items = Array.from(grouped.values())

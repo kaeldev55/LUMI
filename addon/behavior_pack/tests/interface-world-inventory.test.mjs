@@ -181,27 +181,27 @@ test("World screen limits visible item types", async () => {
     {
       slot: 3,
       typeId: "minecraft:apple",
-      amount: 2
+      amount: 6
     },
     {
       slot: 4,
       typeId: "minecraft:coal",
-      amount: 1
+      amount: 4
     },
     {
       slot: 5,
       typeId: "minecraft:stick",
-      amount: 1
+      amount: 3
     },
     {
       slot: 6,
       typeId: "minecraft:torch",
-      amount: 1
+      amount: 2
     },
     {
       slot: 7,
       typeId: "minecraft:stone",
-      amount: 1
+      amount: 2
     },
     {
       slot: 8,
@@ -215,7 +215,7 @@ test("World screen limits visible item types", async () => {
   const body = presenter.definitions[1].body;
 
   assert.match(body, /minecraft:diamond x20/);
-  assert.match(body, /minecraft:stone x1/);
+  assert.match(body, /minecraft:stone x2/);
   assert.match(body, /And 1 more item types/);
   assert.doesNotMatch(body, /minecraft:dirt x1/);
 });

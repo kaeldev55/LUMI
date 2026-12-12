@@ -22,6 +22,10 @@ import {
   readPlayerInventory
 } from "./player-inventory-reader.js";
 
+import {
+  formatInventorySummary
+} from "./inventory-summary-formatter.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -495,58 +499,10 @@ export class InterfaceRenderer {
   private createInventoryPreview(
     inventory: ReturnType<typeof readPlayerInventory>
   ): string[] {
-    if (!inventory.available) {
-      return [
-        "INVENTORY",
-        "Status: Unavailable"
-      ];
-    }
-
-    const lines = [
-      "INVENTORY",
-      `Occupied slots: ${inventory.occupiedSlots}/${inventory.totalSlots}`,
-      `Empty slots: ${inventory.emptySlots}`,
-      `Inventory status: ${
-        inventory.partial
-          ? "Partially available"
-          : "Available"
-      }`
-    ];
-
-    if (inventory.items.length === 0) {
-      lines.push("Items: Empty");
-      return lines;
-    }
-
-    lines.push("ITEMS");
-
-    const visibleItems = inventory.items.slice(
-      0,
+    return formatInventorySummary(
+      inventory,
       MAX_INVENTORY_PREVIEW
     );
-
-    for (const item of visibleItems) {
-      lines.push(
-        `Slot ${item.slot}: ${item.typeId} x${item.amount}`
-      );
-    }
-
-    const hiddenItems =
-      inventory.items.length - visibleItems.length;
-
-    if (hiddenItems > 0) {
-      lines.push(
-        `And ${hiddenItems} more item stacks.`
-      );
-    }
-
-    if (inventory.truncated) {
-      lines.push(
-        "Inventory scan reached its safety limit."
-      );
-    }
-
-    return lines;
   }
 
   private createChatPreview(

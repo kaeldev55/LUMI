@@ -43,13 +43,8 @@ function openWorldResponses() {
   ];
 }
 
-test("World screen displays inventory items", async () => {
-  const {
-    presenter,
-    renderer
-  } = createEnvironment(openWorldResponses());
-
-  const player = {
+function createPlayer(items = []) {
+  return {
     name: "InventoryTester",
     location: {
       x: 10,
@@ -65,14 +60,9 @@ test("World screen displays inventory items", async () => {
           container: {
             size: 36,
             getItem(slot) {
-              if (slot === 0) {
-                return {
-                  typeId: "minecraft:diamond",
-                  amount: 12
-                };
-              }
-
-              return undefined;
+              return items.find(
+                (item) => item.slot === slot
+              );
             }
           }
         };
@@ -81,18 +71,50 @@ test("World screen displays inventory items", async () => {
       return undefined;
     }
   };
+}
+
+test("World screen displays grouped inventory summary", async () => {
+  const {
+    presenter,
+    renderer
+  } = createEnvironment(openWorldResponses());
+
+  const player = createPlayer([
+    {
+      slot: 0,
+      typeId: "minecraft:diamond",
+      amount: 12
+    },
+    {
+      slot: 1,
+      typeId: "minecraft:diamond",
+      amount: 8
+    },
+    {
+      slot: 2,
+      typeId: "minecraft:bread",
+      amount: 5
+    }
+  ]);
 
   await renderer.render(player);
 
   const body = presenter.definitions[1].body;
 
   assert.match(body, /INVENTORY/);
-  assert.match(body, /Occupied slots: 1\/36/);
+  assert.match(body, /Occupied slots: 3\/36/);
+  assert.match(body, /Unique item types: 2/);
+  assert.match(body, /Total items: 25/);
   assert.match(
     body,
-    /Slot 0: minecraft:diamond x12/
+    /minecraft:diamond x20 \(2 stacks\)/
+  );
+  assert.match(
+    body,
+    /minecraft:bread x5 \(1 stacks\)/
   );
   assert.match(body, /Inventory status: Available/);
+  assert.doesNotMatch(body, /Slot 0:/);
 });
 
 test("World screen displays unavailable inventory", async () => {
@@ -122,55 +144,78 @@ test("World screen displays empty inventory", async () => {
     renderer
   } = createEnvironment(openWorldResponses());
 
-  const player = {
-    getComponent() {
-      return {
-        container: {
-          size: 36,
-          getItem() {
-            return undefined;
-          }
-        }
-      };
-    }
-  };
+  const player = createPlayer([]);
 
   await renderer.render(player);
 
   const body = presenter.definitions[1].body;
 
   assert.match(body, /Occupied slots: 0\/36/);
+  assert.match(body, /Unique item types: 0/);
+  assert.match(body, /Total items: 0/);
   assert.match(body, /Items: Empty/);
 });
 
-test("World screen limits visible inventory items", async () => {
+test("World screen limits visible item types", async () => {
   const {
     presenter,
     renderer
   } = createEnvironment(openWorldResponses());
 
-  const player = {
-    getComponent() {
-      return {
-        container: {
-          size: 12,
-          getItem(slot) {
-            return {
-              typeId: `minecraft:item_${slot}`,
-              amount: 1
-            };
-          }
-        }
-      };
+  const player = createPlayer([
+    {
+      slot: 0,
+      typeId: "minecraft:diamond",
+      amount: 20
+    },
+    {
+      slot: 1,
+      typeId: "minecraft:iron_ingot",
+      amount: 15
+    },
+    {
+      slot: 2,
+      typeId: "minecraft:bread",
+      amount: 5
+    },
+    {
+      slot: 3,
+      typeId: "minecraft:apple",
+      amount: 2
+    },
+    {
+      slot: 4,
+      typeId: "minecraft:coal",
+      amount: 1
+    },
+    {
+      slot: 5,
+      typeId: "minecraft:stick",
+      amount: 1
+    },
+    {
+      slot: 6,
+      typeId: "minecraft:torch",
+      amount: 1
+    },
+    {
+      slot: 7,
+      typeId: "minecraft:stone",
+      amount: 1
+    },
+    {
+      slot: 8,
+      typeId: "minecraft:dirt",
+      amount: 1
     }
-  };
+  ]);
 
   await renderer.render(player);
 
   const body = presenter.definitions[1].body;
 
-  assert.match(body, /Slot 0:/);
-  assert.match(body, /Slot 7:/);
-  assert.match(body, /And 4 more item stacks/);
-  assert.doesNotMatch(body, /Slot 8:/);
+  assert.match(body, /minecraft:diamond x20/);
+  assert.match(body, /minecraft:stone x1/);
+  assert.match(body, /And 1 more item types/);
+  assert.doesNotMatch(body, /minecraft:dirt x1/);
 });

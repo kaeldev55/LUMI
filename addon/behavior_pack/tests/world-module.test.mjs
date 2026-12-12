@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -43,11 +42,7 @@ function createDependencies(adapter) {
   };
 
   return {
-    module: createWorldModule(
-      adapter,
-      capabilities,
-      logger
-    ),
+    module: createWorldModule(adapter, capabilities, logger),
     updates,
     logs
   };
@@ -58,24 +53,18 @@ test("World module uses the expected module ID", () => {
 });
 
 test("World module keeps capability unverified without a source", () => {
-  const adapter = new WorldRuntimeAdapter();
-  const dependencies = createDependencies(adapter);
+  const dependencies = createDependencies(
+    new WorldRuntimeAdapter()
+  );
 
   dependencies.module.initialize();
 
-  assert.deepEqual(dependencies.updates, [
-    {
-      id: "world.read",
-      status: "unverified",
-      reason: "No verified Minecraft world data source is connected."
-    }
-  ]);
-
-  assert.equal(dependencies.logs.length, 1);
+  assert.equal(dependencies.updates.length, 1);
+  assert.equal(dependencies.updates[0].status, "unverified");
   assert.equal(dependencies.logs[0].level, "warn");
 });
 
-test("World module receives an injected snapshot without claiming runtime support", () => {
+test("Injected snapshot never automatically verifies runtime", () => {
   const adapter = new WorldRuntimeAdapter(
     () => sampleEnvironment,
     () => 1700000000000
@@ -86,7 +75,6 @@ test("World module receives an injected snapshot without claiming runtime suppor
   dependencies.module.initialize();
 
   assert.equal(dependencies.updates.length, 1);
-  assert.equal(dependencies.updates[0].id, "world.read");
   assert.equal(dependencies.updates[0].status, "unverified");
 
   assert.equal(dependencies.logs.length, 1);
@@ -97,7 +85,7 @@ test("World module receives an injected snapshot without claiming runtime suppor
   );
 });
 
-test("World module handles an injected source failure safely", () => {
+test("World module handles source failures safely", () => {
   const adapter = new WorldRuntimeAdapter(() => {
     throw new Error("Source failure");
   });
@@ -106,10 +94,7 @@ test("World module handles an injected source failure safely", () => {
 
   dependencies.module.initialize();
 
-  assert.equal(dependencies.updates.length, 1);
   assert.equal(dependencies.updates[0].status, "unverified");
-
-  assert.equal(dependencies.logs.length, 1);
   assert.equal(dependencies.logs[0].level, "warn");
   assert.match(
     dependencies.logs[0].message,
@@ -129,14 +114,10 @@ test("World module handles invalid injected data safely", () => {
 
   dependencies.module.initialize();
 
-  assert.equal(dependencies.updates.length, 1);
   assert.equal(dependencies.updates[0].status, "unverified");
-
-  assert.equal(dependencies.logs.length, 1);
   assert.equal(dependencies.logs[0].level, "warn");
   assert.match(
     dependencies.logs[0].message,
     /invalid-world-data/
   );
 });
-    

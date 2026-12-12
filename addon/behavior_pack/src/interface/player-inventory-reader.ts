@@ -1,3 +1,4 @@
+
 export interface PlayerInventoryItem {
   slot: number;
   typeId: string;
@@ -12,6 +13,7 @@ export interface PlayerInventorySnapshot {
   scannedSlots: number;
   occupiedSlots: number;
   emptySlots: number;
+  failedSlots: number;
   items: PlayerInventoryItem[];
 }
 
@@ -44,6 +46,7 @@ function unavailableSnapshot(): PlayerInventorySnapshot {
     scannedSlots: 0,
     occupiedSlots: 0,
     emptySlots: 0,
+    failedSlots: 0,
     items: []
   };
 }
@@ -53,12 +56,12 @@ export function readPlayerInventory(
   maxSlots = DEFAULT_MAX_INVENTORY_SLOTS
 ): PlayerInventorySnapshot {
   if (
-    !Number.isInteger(maxSlots) ||
+    !Number.isSafeInteger(maxSlots) ||
     maxSlots <= 0 ||
     maxSlots > 512
   ) {
     throw new RangeError(
-      "maxSlots must be an integer between 1 and 512."
+      "maxSlots must be a safe integer between 1 and 512."
     );
   }
 
@@ -100,12 +103,11 @@ export function readPlayerInventory(
     }
 
     const inventory = container as InventoryContainer;
-
     const size = inventory.size;
 
     if (
       typeof size !== "number" ||
-      !Number.isInteger(size) ||
+      !Number.isSafeInteger(size) ||
       size < 0 ||
       typeof inventory.getItem !== "function"
     ) {
@@ -118,13 +120,13 @@ export function readPlayerInventory(
     let scannedSlots = 0;
     let occupiedSlots = 0;
     let emptySlots = 0;
-    let partial = false;
+    let failedSlots = 0;
 
     for (let slot = 0; slot < scanLimit; slot++) {
+      scannedSlots++;
+
       try {
         const item = inventory.getItem(slot);
-
-        scannedSlots++;
 
         if (item === undefined || item === null) {
           emptySlots++;
@@ -132,7 +134,7 @@ export function readPlayerInventory(
         }
 
         if (typeof item !== "object") {
-          partial = true;
+          failedSlots++;
           continue;
         }
 
@@ -141,11 +143,12 @@ export function readPlayerInventory(
         if (
           typeof stack.typeId !== "string" ||
           stack.typeId.trim().length === 0 ||
+          stack.typeId.length > 128 ||
           typeof stack.amount !== "number" ||
-          !Number.isInteger(stack.amount) ||
+          !Number.isSafeInteger(stack.amount) ||
           stack.amount <= 0
         ) {
-          partial = true;
+          failedSlots++;
           continue;
         }
 
@@ -157,7 +160,7 @@ export function readPlayerInventory(
           amount: stack.amount
         });
       } catch {
-        partial = true;
+        failedSlots++;
       }
     }
 
@@ -165,12 +168,13 @@ export function readPlayerInventory(
 
     return {
       available: true,
-      partial: partial || truncated,
+      partial: failedSlots > 0 || truncated,
       truncated,
       totalSlots: size,
       scannedSlots,
       occupiedSlots,
       emptySlots,
+      failedSlots,
       items
     };
   } catch {

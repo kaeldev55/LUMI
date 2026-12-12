@@ -1,108 +1,142 @@
-# Player Inventory Reader
+# Inventory Summary Formatter
 
-**Version:** 0.1.0  
-**Phase:** 15C.9C  
+**Version:** 0.3.0  
+**Phase:** 15C.9H  
 **Module:** LUMI Interface
 
 ---
 
 ## 1. Overview
 
-Player Inventory Reader allows LUMI to read the Minecraft player's inventory.
+Inventory Summary Formatter converts player inventory snapshots into structured and readable summaries.
 
-The reader accesses the `minecraft:inventory` component and retrieves item information from its container.
+The formatter does not modify inventory contents or perform gameplay actions.
 
-## 2. Data Collected
+## 2. Features
 
-- Total inventory slots.
-- Scanned inventory slots.
-- Occupied slots.
-- Empty slots.
-- Item type ID.
-- Item amount.
-- Item slot index.
+- Groups identical Minecraft item types.
+- Calculates total amount per item type.
+- Counts item stacks.
+- Tracks original inventory slot positions.
+- Sorts item types by total amount.
+- Limits visible item types.
+- Preserves partial and truncated states.
+- Tracks failed inventory slots.
+- Validates inventory slot accounting.
+- Handles unavailable inventory data.
+- Rejects unsafe numeric values.
+- Rejects malformed item entries.
+- Limits item type ID length.
+- Validates inventory slot boundaries.
 
-## 3. Technical Implementation
+## 3. Inventory Summary Data
 
-Main file:
+The summary exposes:
 
-`src/interface/player-inventory-reader.ts`
-
-Main function:
-
-`readPlayerInventory(player)`
-
-Minecraft API:
-
-- `minecraft:inventory`
-- `EntityInventoryComponent.container`
-- `Container.size`
-- `Container.getItem(slot)`
-
-## 4. Safety
-
-The reader includes:
-
-- Player validation.
-- Component validation.
-- Container validation.
-- Item stack validation.
-- Slot read error handling.
-- Configurable scan limit.
-- Partial inventory detection.
-- Defensive unavailable response.
-
-The reader does not modify inventory contents.
-
-## 5. Interface Integration
-
-The World screen displays:
-
-- Inventory availability.
-- Occupied slot count.
-- Empty slot count.
-- Item type IDs.
-- Item amounts.
-- Inventory scan status.
-
-Only eight item stacks are displayed at once to keep the dialog readable.
-
-## 6. Limitations
-
-- Inventory data is read on-demand.
-- It is not continuously synchronized.
-- Item names currently use Minecraft type IDs.
-- Custom display names and item lore are not included.
-- Runtime compatibility still requires in-game testing.
-
-## 7. Tests
-
-Test files:
-
-- `tests/player-inventory-reader.test.mjs`
-- `tests/interface-world-inventory.test.mjs`
-
-## 8. Commit
-
-`feat(interface): add player inventory reader`
-
-## Inventory Slot Accounting
-
-The inventory reader tracks four slot counters:
-
+- `totalSlots`
 - `scannedSlots`
 - `occupiedSlots`
 - `emptySlots`
 - `failedSlots`
+- `uniqueItemTypes`
+- `totalItems`
+- `items`
 
-The accounting invariant is:
+Failed slots represent inventory slots that could not be read or validated.
+
+They must not be counted as empty slots.
+
+## 4. Slot Accounting
+
+The formatter validates this invariant:
 
 `scannedSlots = occupiedSlots + emptySlots + failedSlots`
 
-A failed slot is never counted as an empty slot.
+It also validates:
 
-The reader marks the snapshot as partial when one or more slots fail validation or access.
+`scannedSlots <= totalSlots`
 
-Truncated scans are also marked as partial.
+If either condition is violated, the summary is marked as partially available.
 
-The reader does not modify inventory contents.
+## 5. Main Functions
+
+### summarizePlayerInventory(snapshot)
+
+Creates a structured inventory summary.
+
+### formatInventorySummary(snapshot, maxVisibleItems)
+
+Creates formatted text lines for the LUMI interface.
+
+Default visible item limit: 8.
+
+Maximum visible item limit: 128.
+
+## 6. Data Validation
+
+The formatter validates:
+
+- Item type ID.
+- Item amount.
+- Inventory slot.
+- Inventory metadata.
+- Slot accounting counters.
+- Display limit.
+
+Numeric values must be safe integers.
+
+Item type IDs must not exceed 128 characters.
+
+Invalid entries are skipped and mark the summary as partially available.
+
+## 7. Safety
+
+- Does not modify inventory contents.
+- Does not execute inventory operations.
+- Does not expose arbitrary item objects.
+- Prevents unsafe numeric aggregation.
+- Rejects item slots outside inventory bounds.
+- Handles malformed entries without terminating the formatter.
+- Preserves unavailable inventory status.
+- Distinguishes failed slots from empty slots.
+- Detects inconsistent slot accounting.
+
+## 8. Tests
+
+Test file:
+
+`addon/behavior_pack/tests/inventory-summary-formatter.test.mjs`
+
+Coverage:
+
+- Stack grouping.
+- Item sorting.
+- Unavailable inventory.
+- Partial inventory.
+- Truncated inventory.
+- Display limits.
+- Empty inventory.
+- Unsafe numeric values.
+- Invalid item IDs.
+- Invalid inventory slots.
+- Malformed item entries.
+- Invalid snapshot metadata.
+- Failed slot tracking.
+- Inconsistent slot accounting.
+- Scanned slot boundary validation.
+
+## 9. Scope
+
+This module is a read-only presentation utility.
+
+It does not provide:
+
+- Item movement.
+- Item deletion.
+- Item crafting.
+- Inventory modification.
+- Persistent inventory storage.
+
+## 10. Commit
+
+`feat(interface): display inventory consistency status`

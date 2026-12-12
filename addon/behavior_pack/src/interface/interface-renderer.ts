@@ -15,6 +15,10 @@ import {
   validateChatInput
 } from "./chat-input-validator.js";
 
+import {
+  readPlayerVitals
+} from "./player-vitals-reader.js";
+
 import type {
   InterfaceScreen
 } from "./ui-types.js";
@@ -368,11 +372,16 @@ export class InterfaceRenderer {
         "PLAYER DATA",
         "Status: Unavailable",
         "",
-        "Minecraft did not provide player data to LUMI."
+        "Minecraft did not provide player data to LUMI.",
+        "",
+        "VITALS",
+        "Health: Unavailable",
+        "Hunger: Unavailable"
       ].join("\n");
     }
 
     const data = player as RuntimePlayerData;
+    const vitals = readPlayerVitals(player);
 
     const name =
       typeof data.name === "string" &&
@@ -438,6 +447,23 @@ export class InterfaceRenderer {
         validDimension
           ? dimensionId
           : "Unavailable"
+      }`,
+      "",
+      "VITALS",
+      `Health: ${
+        vitals.healthAvailable
+          ? vitals.health
+          : "Unavailable"
+      }`,
+      `Hunger: ${
+        vitals.hungerAvailable
+          ? vitals.hunger
+          : "Unavailable"
+      }`,
+      `Vitals status: ${
+        vitals.healthAvailable && vitals.hungerAvailable
+          ? "Live data received"
+          : "Partially available"
       }`,
       "",
       `Data status: ${

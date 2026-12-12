@@ -141,7 +141,7 @@ test("CONTRACT: partial inventory remains partial in World UI", async () => {
 
 test("CONTRACT: missing identity does not hide other available data", async () => {
   const body = await renderWorld(createPlayer({
-    name: undefined
+    name: null
   }));
 
   assert.match(body, /Gamertag: Unknown/);

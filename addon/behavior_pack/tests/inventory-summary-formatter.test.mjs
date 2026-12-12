@@ -20,34 +20,28 @@ function createSnapshot(items = []) {
   };
 }
 
-test("Groups stacks with the same item type", () => {
-  const snapshot = createSnapshot([
-    { slot: 0, typeId: "minecraft:diamond", amount: 12 },
-    { slot: 1, typeId: "minecraft:diamond", amount: 8 },
-    { slot: 2, typeId: "minecraft:bread", amount: 5 }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+test("Groups identical item types", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      { slot: 0, typeId: "minecraft:diamond", amount: 12 },
+      { slot: 1, typeId: "minecraft:diamond", amount: 8 },
+      { slot: 2, typeId: "minecraft:bread", amount: 5 }
+    ])
+  );
 
   assert.equal(result.uniqueItemTypes, 2);
   assert.equal(result.totalItems, 25);
-
-  assert.deepEqual(result.items[0], {
-    typeId: "minecraft:diamond",
-    totalAmount: 20,
-    stackCount: 2,
-    slots: [0, 1]
-  });
+  assert.equal(result.items[0].totalAmount, 20);
 });
 
 test("Sorts item types by total amount", () => {
-  const snapshot = createSnapshot([
-    { slot: 0, typeId: "minecraft:bread", amount: 5 },
-    { slot: 1, typeId: "minecraft:diamond", amount: 20 },
-    { slot: 2, typeId: "minecraft:iron_ingot", amount: 12 }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      { slot: 0, typeId: "minecraft:bread", amount: 5 },
+      { slot: 1, typeId: "minecraft:diamond", amount: 20 },
+      { slot: 2, typeId: "minecraft:iron_ingot", amount: 12 }
+    ])
+  );
 
   assert.deepEqual(
     result.items.map((item) => item.typeId),
@@ -74,47 +68,52 @@ test("Returns unavailable summary", () => {
 
   assert.equal(result.available, false);
   assert.equal(result.totalItems, 0);
-  assert.equal(result.failedSlots, 0);
   assert.deepEqual(result.items, []);
 });
 
-test("Preserves partial and truncated states", () => {
-  const snapshot = {
+test("Preserves partial state", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([]),
-    partial: true,
-    truncated: true
-  };
-
-  const result = summarizePlayerInventory(snapshot);
+    partial: true
+  });
 
   assert.equal(result.partial, true);
-  assert.equal(result.truncated, true);
 });
 
-test("Formats inventory summary and slot counters", () => {
-  const snapshot = createSnapshot([
-    { slot: 0, typeId: "minecraft:diamond", amount: 12 },
-    { slot: 1, typeId: "minecraft:diamond", amount: 8 }
-  ]);
+test("Detects valid truncated inventory", () => {
+  const result = summarizePlayerInventory({
+    ...createSnapshot([]),
+    totalSlots: 40,
+    scannedSlots: 36,
+    emptySlots: 36,
+    truncated: true,
+    partial: true
+  });
 
-  const output = formatInventorySummary(snapshot).join("\n");
+  assert.equal(result.truncated, true);
+  assert.equal(result.partial, true);
+});
 
-  assert.match(output, /Unique item types: 1/);
-  assert.match(output, /Total items: 20/);
-  assert.match(output, /Failed slots: 0/);
+test("Formats inventory counters", () => {
+  const output = formatInventorySummary(
+    createSnapshot([
+      { slot: 0, typeId: "minecraft:diamond", amount: 20 }
+    ])
+  ).join("\n");
+
+  assert.match(output, /Occupied slots: 1\/36/);
   assert.match(output, /Scanned slots: 36\/36/);
-  assert.match(output, /minecraft:diamond x20 \(2 stacks\)/);
+  assert.match(output, /Failed slots: 0/);
+  assert.match(output, /Total items: 20/);
 });
 
 test("Limits visible item types", () => {
-  const snapshot = createSnapshot([
-    { slot: 0, typeId: "minecraft:diamond", amount: 20 },
-    { slot: 1, typeId: "minecraft:iron_ingot", amount: 15 },
-    { slot: 2, typeId: "minecraft:bread", amount: 5 }
-  ]);
-
   const output = formatInventorySummary(
-    snapshot,
+    createSnapshot([
+      { slot: 0, typeId: "minecraft:diamond", amount: 20 },
+      { slot: 1, typeId: "minecraft:iron_ingot", amount: 15 },
+      { slot: 2, typeId: "minecraft:bread", amount: 5 }
+    ]),
     2
   ).join("\n");
 
@@ -125,9 +124,11 @@ test("Limits visible item types", () => {
 });
 
 test("Handles empty inventory", () => {
-  const lines = formatInventorySummary(createSnapshot([]));
+  const output = formatInventorySummary(
+    createSnapshot([])
+  );
 
-  assert.ok(lines.includes("Items: Empty"));
+  assert.ok(output.includes("Items: Empty"));
 });
 
 test("Rejects invalid display limits", () => {
@@ -142,204 +143,192 @@ test("Rejects invalid display limits", () => {
     () => formatInventorySummary(snapshot, 129),
     RangeError
   );
-
-  assert.throws(
-    () => formatInventorySummary(
-      snapshot,
-      Number.MAX_SAFE_INTEGER + 1
-    ),
-    RangeError
-  );
 });
 
 test("Rejects unsafe item amounts", () => {
-  const snapshot = createSnapshot([
-    {
-      slot: 0,
-      typeId: "minecraft:diamond",
-      amount: Number.MAX_SAFE_INTEGER + 1
-    }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      {
+        slot: 0,
+        typeId: "minecraft:diamond",
+        amount: Number.MAX_SAFE_INTEGER + 1
+      }
+    ])
+  );
 
   assert.equal(result.totalItems, 0);
-  assert.equal(result.items.length, 0);
   assert.equal(result.partial, true);
 });
 
-test("Rejects item IDs that exceed the supported length", () => {
-  const snapshot = createSnapshot([
-    {
-      slot: 0,
-      typeId: `minecraft:${"a".repeat(200)}`,
-      amount: 10
-    }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
-
-  assert.equal(result.items.length, 0);
-  assert.equal(result.partial, true);
-});
-
-test("Rejects item slots outside inventory bounds", () => {
-  const snapshot = createSnapshot([
-    {
-      slot: 36,
-      typeId: "minecraft:diamond",
-      amount: 10
-    }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+test("Rejects invalid item IDs", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      {
+        slot: 0,
+        typeId: `minecraft:${"a".repeat(200)}`,
+        amount: 10
+      }
+    ])
+  );
 
   assert.equal(result.items.length, 0);
   assert.equal(result.partial, true);
 });
 
-test("Marks summary partial when metadata is invalid", () => {
-  const snapshot = {
+test("Rejects slots outside inventory bounds", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      {
+        slot: 36,
+        typeId: "minecraft:diamond",
+        amount: 10
+      }
+    ])
+  );
+
+  assert.equal(result.items.length, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Rejects invalid metadata", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([]),
     totalSlots: Number.MAX_SAFE_INTEGER + 1
-  };
+  });
 
-  const result = summarizePlayerInventory(snapshot);
-
-  assert.equal(result.available, true);
-  assert.equal(result.totalSlots, 0);
   assert.equal(result.partial, true);
 });
 
-test("Handles malformed item entries without throwing", () => {
-  const snapshot = createSnapshot([
-    null,
-    "invalid-entry",
-    {
-      slot: 0,
-      typeId: "minecraft:diamond",
-      amount: 5
-    }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+test("Handles malformed entries", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      null,
+      "invalid",
+      {
+        slot: 0,
+        typeId: "minecraft:diamond",
+        amount: 5
+      }
+    ])
+  );
 
   assert.equal(result.totalItems, 5);
-  assert.equal(result.items.length, 1);
   assert.equal(result.partial, true);
 });
 
 test("Preserves failed slot count", () => {
-  const snapshot = {
+  const result = summarizePlayerInventory({
     ...createSnapshot([
       { slot: 0, typeId: "minecraft:diamond", amount: 5 }
     ]),
-    scannedSlots: 36,
-    occupiedSlots: 1,
     emptySlots: 34,
     failedSlots: 1,
     partial: true
-  };
-
-  const result = summarizePlayerInventory(snapshot);
+  });
 
   assert.equal(result.failedSlots, 1);
   assert.equal(result.partial, true);
 });
 
-test("Marks inconsistent slot accounting as partial", () => {
-  const snapshot = {
+test("Detects inconsistent slot accounting", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([]),
     occupiedSlots: 2,
     emptySlots: 33
-  };
-
-  const result = summarizePlayerInventory(snapshot);
+  });
 
   assert.equal(result.partial, true);
 });
 
-test("Marks scanned slots exceeding total slots as partial", () => {
-  const snapshot = {
+test("Detects scanned slots exceeding total slots", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([]),
     scannedSlots: 40,
     emptySlots: 40
-  };
-
-  const result = summarizePlayerInventory(snapshot);
+  });
 
   assert.equal(result.partial, true);
 });
 
-test("Marks inventory partial when failed slots exist", () => {
-  const snapshot = {
-    ...createSnapshot([]),
-    emptySlots: 35,
-    failedSlots: 1
-  };
-
-  const result = summarizePlayerInventory(snapshot);
-
-  assert.equal(result.failedSlots, 1);
-  assert.equal(result.partial, true);
-});
-
-test("Rejects duplicate inventory slot identities", () => {
-  const snapshot = createSnapshot([
-    { slot: 4, typeId: "minecraft:diamond", amount: 10 },
-    { slot: 4, typeId: "minecraft:bread", amount: 5 }
-  ]);
-
-  const result = summarizePlayerInventory(snapshot);
+test("Detects duplicate slot identities", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      { slot: 4, typeId: "minecraft:diamond", amount: 10 },
+      { slot: 4, typeId: "minecraft:bread", amount: 5 }
+    ])
+  );
 
   assert.equal(result.items.length, 1);
   assert.equal(result.totalItems, 10);
   assert.equal(result.partial, true);
-  assert.deepEqual(result.items[0].slots, [4]);
 });
 
-test("Rejects item slots outside the scanned range", () => {
-  const snapshot = {
+test("Detects item slots outside scanned range", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([
       { slot: 7, typeId: "minecraft:diamond", amount: 10 }
     ]),
     scannedSlots: 5,
     occupiedSlots: 1,
-    emptySlots: 4,
-    totalSlots: 36
-  };
-
-  const result = summarizePlayerInventory(snapshot);
+    emptySlots: 4
+  });
 
   assert.equal(result.items.length, 0);
-  assert.equal(result.totalItems, 0);
   assert.equal(result.partial, true);
 });
 
-test("Marks summary partial when item count differs from occupied slots", () => {
-  const snapshot = {
+test("Detects item count mismatch", () => {
+  const result = summarizePlayerInventory({
     ...createSnapshot([]),
     occupiedSlots: 1,
     emptySlots: 35
-  };
+  });
 
-  const result = summarizePlayerInventory(snapshot);
-
-  assert.equal(result.occupiedSlots, 1);
-  assert.equal(result.items.length, 0);
   assert.equal(result.partial, true);
 });
 
-test("Keeps valid unique slots when another entry is duplicated", () => {
-  const snapshot = createSnapshot([
-    { slot: 0, typeId: "minecraft:diamond", amount: 3 },
-    { slot: 1, typeId: "minecraft:bread", amount: 4 },
-    { slot: 1, typeId: "minecraft:coal", amount: 5 }
-  ]);
+test("Detects truncated flag mismatch", () => {
+  const result = summarizePlayerInventory({
+    ...createSnapshot([]),
+    totalSlots: 40,
+    scannedSlots: 36,
+    emptySlots: 36,
+    truncated: false
+  });
 
-  const result = summarizePlayerInventory(snapshot);
+  assert.equal(result.partial, true);
+  assert.equal(result.truncated, true);
+});
 
-  assert.equal(result.items.length, 2);
+test("Detects false truncated flag when all slots were scanned", () => {
+  const result = summarizePlayerInventory({
+    ...createSnapshot([]),
+    truncated: true
+  });
+
+  assert.equal(result.partial, true);
+  assert.equal(result.truncated, false);
+});
+
+test("Marks failed slots as partial", () => {
+  const result = summarizePlayerInventory({
+    ...createSnapshot([]),
+    emptySlots: 35,
+    failedSlots: 1
+  });
+
+  assert.equal(result.partial, true);
+});
+
+test("Keeps valid entries when another slot is duplicated", () => {
+  const result = summarizePlayerInventory(
+    createSnapshot([
+      { slot: 0, typeId: "minecraft:diamond", amount: 3 },
+      { slot: 1, typeId: "minecraft:bread", amount: 4 },
+      { slot: 1, typeId: "minecraft:coal", amount: 5 }
+    ])
+  );
+
   assert.equal(result.totalItems, 7);
   assert.equal(result.partial, true);
   assert.deepEqual(

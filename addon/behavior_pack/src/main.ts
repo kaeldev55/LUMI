@@ -48,6 +48,10 @@ import {
   WorldEnvironmentSessionRuntime
 } from "./world/world-environment-session-runtime.js";
 
+import {
+  WorldAwarenessProvider
+} from "./world/world-awareness-provider.js";
+
 import type {
   MinecraftUIFactory,
   MinecraftActionForm,
@@ -66,6 +70,9 @@ const interfaceController = new InterfaceController();
 
 const worldEnvironmentRuntime =
   new WorldEnvironmentSessionRuntime();
+
+const worldAwarenessProvider =
+  new WorldAwarenessProvider(worldEnvironmentRuntime);
 
 const minecraftUIFactory: MinecraftUIFactory = {
   createActionForm: () =>
@@ -116,11 +123,6 @@ function safeSendMessage(message: string): void {
   }
 }
 
-/**
- * Resolves the player associated with a spawn event.
- * If no event player exists, it attempts to find an
- * already-connected player in the current world.
- */
 function resolveWorldEnvironmentPlayer(
   event?: unknown
 ): unknown {
@@ -164,7 +166,7 @@ function resolveWorldEnvironmentPlayer(
   }
 }
 
-function initializeWorldEnvironmentRuntime(): void {
+function initializeWorldEnvironmentRuntime(): boolean {
   try {
     const worldApi = world as unknown as {
       afterEvents?: {
@@ -211,11 +213,15 @@ function initializeWorldEnvironmentRuntime(): void {
         "World environment session runtime could not subscribe to player spawn."
       );
     }
+
+    return started;
   } catch (error) {
     safeLogError(
       "World environment runtime initialization failed.",
       error
     );
+
+    return false;
   }
 }
 
@@ -255,7 +261,12 @@ function initializeLumi(): void {
       );
     }
 
-    registerCoreModules(lumi);
+    registerCoreModules(
+      lumi,
+      worldAwarenessProvider
+    );
+
+    initializeWorldEnvironmentRuntime();
 
     const coreState = lumi.start();
 
@@ -264,8 +275,6 @@ function initializeLumi(): void {
         "LUMI Core startup failed."
       );
     }
-
-    initializeWorldEnvironmentRuntime();
 
     const interfaceStarted = interfaceRuntime.start();
 

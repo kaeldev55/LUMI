@@ -1,4 +1,3 @@
-
 import type {
   PlayerInventorySnapshot
 } from "./player-inventory-reader.js";
@@ -15,8 +14,10 @@ export interface InventorySummary {
   partial: boolean;
   truncated: boolean;
   totalSlots: number;
+  scannedSlots: number;
   occupiedSlots: number;
   emptySlots: number;
+  failedSlots: number;
   uniqueItemTypes: number;
   totalItems: number;
   items: InventorySummaryItem[];
@@ -41,8 +42,10 @@ function unavailableSummary(): InventorySummary {
     partial: false,
     truncated: false,
     totalSlots: 0,
+    scannedSlots: 0,
     occupiedSlots: 0,
     emptySlots: 0,
+    failedSlots: 0,
     uniqueItemTypes: 0,
     totalItems: 0,
     items: []
@@ -62,26 +65,36 @@ export function summarizePlayerInventory(
 
   const totalSlots = isSafeNonNegativeInteger(
     snapshot.totalSlots
-  )
-    ? snapshot.totalSlots
-    : 0;
+  ) ? snapshot.totalSlots : 0;
+
+  const scannedSlots = isSafeNonNegativeInteger(
+    snapshot.scannedSlots
+  ) ? snapshot.scannedSlots : 0;
 
   const occupiedSlots = isSafeNonNegativeInteger(
     snapshot.occupiedSlots
-  )
-    ? snapshot.occupiedSlots
-    : 0;
+  ) ? snapshot.occupiedSlots : 0;
 
   const emptySlots = isSafeNonNegativeInteger(
     snapshot.emptySlots
-  )
-    ? snapshot.emptySlots
-    : 0;
+  ) ? snapshot.emptySlots : 0;
+
+  const failedSlots = isSafeNonNegativeInteger(
+    snapshot.failedSlots
+  ) ? snapshot.failedSlots : 0;
+
+  const countersValid =
+    isSafeNonNegativeInteger(snapshot.totalSlots) &&
+    isSafeNonNegativeInteger(snapshot.scannedSlots) &&
+    isSafeNonNegativeInteger(snapshot.occupiedSlots) &&
+    isSafeNonNegativeInteger(snapshot.emptySlots) &&
+    isSafeNonNegativeInteger(snapshot.failedSlots) &&
+    scannedSlots <= totalSlots &&
+    scannedSlots ===
+      occupiedSlots + emptySlots + failedSlots;
 
   const metadataInvalid =
-    !isSafeNonNegativeInteger(snapshot.totalSlots) ||
-    !isSafeNonNegativeInteger(snapshot.occupiedSlots) ||
-    !isSafeNonNegativeInteger(snapshot.emptySlots) ||
+    !countersValid ||
     typeof snapshot.partial !== "boolean" ||
     typeof snapshot.truncated !== "boolean" ||
     !Array.isArray(snapshot.items);
@@ -90,13 +103,13 @@ export function summarizePlayerInventory(
     ? snapshot.items
     : [];
 
-  const grouped = new Map<
-    string,
-    InventorySummaryItem
-  >();
+  const grouped = new Map<string, InventorySummaryItem>();
 
   let totalItems = 0;
-  let partial = metadataInvalid || snapshot.partial === true;
+  let partial =
+    metadataInvalid ||
+    snapshot.partial === true ||
+    failedSlots > 0;
 
   for (const item of sourceItems) {
     if (
@@ -120,8 +133,6 @@ export function summarizePlayerInventory(
       continue;
     }
 
-    const existing = grouped.get(item.typeId);
-
     const nextTotalItems = totalItems + item.amount;
 
     if (!Number.isSafeInteger(nextTotalItems)) {
@@ -129,22 +140,24 @@ export function summarizePlayerInventory(
       continue;
     }
 
+    const existing = grouped.get(item.typeId);
+
     if (existing) {
-      const nextGroupAmount =
+      const nextAmount =
         existing.totalAmount + item.amount;
 
       const nextStackCount =
         existing.stackCount + 1;
 
       if (
-        !Number.isSafeInteger(nextGroupAmount) ||
+        !Number.isSafeInteger(nextAmount) ||
         !Number.isSafeInteger(nextStackCount)
       ) {
         partial = true;
         continue;
       }
 
-      existing.totalAmount = nextGroupAmount;
+      existing.totalAmount = nextAmount;
       existing.stackCount = nextStackCount;
       existing.slots.push(item.slot);
     } else {
@@ -177,8 +190,10 @@ export function summarizePlayerInventory(
     partial,
     truncated: snapshot.truncated === true,
     totalSlots,
+    scannedSlots,
     occupiedSlots,
     emptySlots,
+    failedSlots,
     uniqueItemTypes: items.length,
     totalItems,
     items
@@ -212,6 +227,8 @@ export function formatInventorySummary(
     "INVENTORY",
     `Occupied slots: ${summary.occupiedSlots}/${summary.totalSlots}`,
     `Empty slots: ${summary.emptySlots}`,
+    `Failed slots: ${summary.failedSlots}`,
+    `Scanned slots: ${summary.scannedSlots}/${summary.totalSlots}`,
     `Unique item types: ${summary.uniqueItemTypes}`,
     `Total items: ${summary.totalItems}`,
     `Inventory status: ${

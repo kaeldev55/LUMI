@@ -283,3 +283,67 @@ test("Marks inventory partial when failed slots exist", () => {
   assert.equal(result.failedSlots, 1);
   assert.equal(result.partial, true);
 });
+
+test("Rejects duplicate inventory slot identities", () => {
+  const snapshot = createSnapshot([
+    { slot: 4, typeId: "minecraft:diamond", amount: 10 },
+    { slot: 4, typeId: "minecraft:bread", amount: 5 }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.items.length, 1);
+  assert.equal(result.totalItems, 10);
+  assert.equal(result.partial, true);
+  assert.deepEqual(result.items[0].slots, [4]);
+});
+
+test("Rejects item slots outside the scanned range", () => {
+  const snapshot = {
+    ...createSnapshot([
+      { slot: 7, typeId: "minecraft:diamond", amount: 10 }
+    ]),
+    scannedSlots: 5,
+    occupiedSlots: 1,
+    emptySlots: 4,
+    totalSlots: 36
+  };
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.items.length, 0);
+  assert.equal(result.totalItems, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Marks summary partial when item count differs from occupied slots", () => {
+  const snapshot = {
+    ...createSnapshot([]),
+    occupiedSlots: 1,
+    emptySlots: 35
+  };
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.occupiedSlots, 1);
+  assert.equal(result.items.length, 0);
+  assert.equal(result.partial, true);
+});
+
+test("Keeps valid unique slots when another entry is duplicated", () => {
+  const snapshot = createSnapshot([
+    { slot: 0, typeId: "minecraft:diamond", amount: 3 },
+    { slot: 1, typeId: "minecraft:bread", amount: 4 },
+    { slot: 1, typeId: "minecraft:coal", amount: 5 }
+  ]);
+
+  const result = summarizePlayerInventory(snapshot);
+
+  assert.equal(result.items.length, 2);
+  assert.equal(result.totalItems, 7);
+  assert.equal(result.partial, true);
+  assert.deepEqual(
+    result.items.flatMap((item) => item.slots).sort(),
+    [0, 1]
+  );
+});

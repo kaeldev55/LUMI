@@ -56,6 +56,10 @@ export class InterfaceRuntime {
       return false;
     }
 
+    // Mark running before subscribing so synchronous events
+    // emitted during subscription are not silently discarded.
+    this.state = "running";
+
     try {
       const unsubscribe = this.source.subscribe(
         player => {
@@ -70,7 +74,6 @@ export class InterfaceRuntime {
       }
 
       this.unsubscribe = unsubscribe;
-      this.state = "running";
 
       return true;
     } catch {
@@ -108,8 +111,8 @@ export class InterfaceRuntime {
     }
 
     if (
+      typeof player !== "object" ||
       player === null ||
-      player === undefined ||
       this.activePlayers.has(player)
     ) {
       return undefined;

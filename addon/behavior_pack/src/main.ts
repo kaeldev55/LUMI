@@ -116,6 +116,54 @@ function safeSendMessage(message: string): void {
   }
 }
 
+/**
+ * Resolves the player associated with a spawn event.
+ * If no event player exists, it attempts to find an
+ * already-connected player in the current world.
+ */
+function resolveWorldEnvironmentPlayer(
+  event?: unknown
+): unknown {
+  if (
+    typeof event === "object" &&
+    event !== null &&
+    "player" in event &&
+    event.player
+  ) {
+    return event.player;
+  }
+
+  try {
+    const worldApi = world as unknown as {
+      getAllPlayers?: () => unknown[];
+    };
+
+    if (
+      typeof worldApi.getAllPlayers !== "function"
+    ) {
+      return undefined;
+    }
+
+    const players = worldApi.getAllPlayers.call(world);
+
+    if (
+      !Array.isArray(players) ||
+      players.length === 0
+    ) {
+      return undefined;
+    }
+
+    return players[0];
+  } catch (error) {
+    safeLogError(
+      "Unable to resolve an existing world player.",
+      error
+    );
+
+    return undefined;
+  }
+}
+
 function initializeWorldEnvironmentRuntime(): void {
   try {
     const worldApi = world as unknown as {
@@ -147,16 +195,8 @@ function initializeWorldEnvironmentRuntime(): void {
     const started = worldEnvironmentRuntime.start(
       worldApi.afterEvents?.playerSpawn,
       clockSource,
-      (event: unknown): unknown => {
-        if (
-          typeof event !== "object" ||
-          event === null ||
-          !("player" in event)
-        ) {
-          return undefined;
-        }
-
-        return event.player;
+      (event?: unknown): unknown => {
+        return resolveWorldEnvironmentPlayer(event);
       }
     );
 

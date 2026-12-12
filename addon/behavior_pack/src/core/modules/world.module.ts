@@ -2,8 +2,8 @@
 import type { LumiModule } from "../module-registry.js";
 
 import { WorldRuntimeAdapter } from "../../world/world-runtime-adapter.js";
+
 import type {
-  WorldAwarenessQuerySource,
   WorldAwarenessResult
 } from "../../world/world-awareness-provider.js";
 
@@ -16,7 +16,11 @@ type WorldAdapter = Pick<
   "hasSource" | "isRuntimeVerified" | "read"
 >;
 
-type WorldSource = WorldAdapter | WorldAwarenessQuerySource;
+export interface WorldAwarenessReader {
+  read(now?: number): WorldAwarenessResult;
+}
+
+type WorldSource = WorldAdapter | WorldAwarenessReader;
 
 type WorldCapabilitySink = Pick<
   CapabilityRegistry,
@@ -28,14 +32,15 @@ type WorldModuleLogger = Pick<
   "info" | "warn"
 >;
 
-function isAwarenessSource(
+function isAwarenessReader(
   source: WorldSource
-): source is WorldAwarenessQuerySource {
+): source is WorldAwarenessReader {
   return (
     typeof source === "object" &&
     source !== null &&
-    "readEnvironment" in source &&
-    typeof source.readEnvironment === "function"
+    !("hasSource" in source) &&
+    "read" in source &&
+    typeof source.read === "function"
   );
 }
 
@@ -74,15 +79,15 @@ function countFields(result: WorldAwarenessResult): {
   };
 }
 
-function initializeAwarenessSource(
-  source: WorldAwarenessQuerySource,
+function initializeAwarenessReader(
+  source: WorldAwarenessReader,
   capabilities: WorldCapabilitySink,
   logger: WorldModuleLogger
 ): void {
   let result: WorldAwarenessResult;
 
   try {
-    result = source.readEnvironment();
+    result = source.read();
   } catch {
     capabilities.update(
       "world.read",
@@ -203,8 +208,8 @@ export function createWorldModule(
     id: "world",
 
     initialize(): void {
-      if (isAwarenessSource(source)) {
-        initializeAwarenessSource(
+      if (isAwarenessReader(source)) {
+        initializeAwarenessReader(
           source,
           capabilities,
           logger

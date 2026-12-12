@@ -1,11 +1,15 @@
+import type {
+  PlayerInventorySnapshot
+} from "./player-inventory-reader.js";
 
-export interface PlayerInventoryItem {
-  slot: number;
+export interface InventorySummaryItem {
   typeId: string;
-  amount: number;
+  totalAmount: number;
+  stackCount: number;
+  slots: number[];
 }
 
-export interface PlayerInventorySnapshot {
+export interface InventorySummary {
   available: boolean;
   partial: boolean;
   truncated: boolean;
@@ -14,30 +18,25 @@ export interface PlayerInventorySnapshot {
   occupiedSlots: number;
   emptySlots: number;
   failedSlots: number;
-  items: PlayerInventoryItem[];
+  uniqueItemTypes: number;
+  totalItems: number;
+  items: InventorySummaryItem[];
 }
 
-interface ComponentReader {
-  getComponent?: (id: string) => unknown;
+const MAX_ITEM_TYPE_ID_LENGTH = 128;
+const MAX_VISIBLE_ITEMS_LIMIT = 128;
+
+function isSafeNonNegativeInteger(
+  value: unknown
+): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  );
 }
 
-interface InventoryComponent {
-  container?: unknown;
-}
-
-interface InventoryContainer {
-  size?: unknown;
-  getItem?: (slot: number) => unknown;
-}
-
-interface ItemStackReader {
-  typeId?: unknown;
-  amount?: unknown;
-}
-
-export const DEFAULT_MAX_INVENTORY_SLOTS = 128;
-
-function unavailableSnapshot(): PlayerInventorySnapshot {
+function unavailableSummary(): InventorySummary {
   return {
     available: false,
     partial: false,
@@ -47,137 +46,239 @@ function unavailableSnapshot(): PlayerInventorySnapshot {
     occupiedSlots: 0,
     emptySlots: 0,
     failedSlots: 0,
+    uniqueItemTypes: 0,
+    totalItems: 0,
     items: []
   };
 }
 
-export function readPlayerInventory(
-  player: unknown,
-  maxSlots = DEFAULT_MAX_INVENTORY_SLOTS
-): PlayerInventorySnapshot {
+export function summarizePlayerInventory(
+  snapshot: PlayerInventorySnapshot
+): InventorySummary {
   if (
-    !Number.isSafeInteger(maxSlots) ||
-    maxSlots <= 0 ||
-    maxSlots > 512
+    typeof snapshot !== "object" ||
+    snapshot === null ||
+    snapshot.available !== true
+  ) {
+    return unavailableSummary();
+  }
+
+  const totalSlots = isSafeNonNegativeInteger(
+    snapshot.totalSlots
+  ) ? snapshot.totalSlots : 0;
+
+  const scannedSlots = isSafeNonNegativeInteger(
+    snapshot.scannedSlots
+  ) ? snapshot.scannedSlots : 0;
+
+  const occupiedSlots = isSafeNonNegativeInteger(
+    snapshot.occupiedSlots
+  ) ? snapshot.occupiedSlots : 0;
+
+  const emptySlots = isSafeNonNegativeInteger(
+    snapshot.emptySlots
+  ) ? snapshot.emptySlots : 0;
+
+  const failedSlots = isSafeNonNegativeInteger(
+    snapshot.failedSlots
+  ) ? snapshot.failedSlots : 0;
+
+  const countersValid =
+    isSafeNonNegativeInteger(snapshot.totalSlots) &&
+    isSafeNonNegativeInteger(snapshot.scannedSlots) &&
+    isSafeNonNegativeInteger(snapshot.occupiedSlots) &&
+    isSafeNonNegativeInteger(snapshot.emptySlots) &&
+    isSafeNonNegativeInteger(snapshot.failedSlots) &&
+    scannedSlots <= totalSlots &&
+    scannedSlots ===
+      occupiedSlots + emptySlots + failedSlots;
+
+  const metadataInvalid =
+    !countersValid ||
+    typeof snapshot.partial !== "boolean" ||
+    typeof snapshot.truncated !== "boolean" ||
+    !Array.isArray(snapshot.items);
+
+  const sourceItems = Array.isArray(snapshot.items)
+    ? snapshot.items
+    : [];
+
+  const grouped = new Map<
+    string,
+    InventorySummaryItem
+  >();
+
+  let totalItems = 0;
+  let partial =
+    metadataInvalid ||
+    snapshot.partial === true ||
+    failedSlots > 0;
+
+  for (const item of sourceItems) {
+    if (
+      typeof item !== "object" ||
+      item === null
+    ) {
+      partial = true;
+      continue;
+    }
+
+    if (
+      typeof item.typeId !== "string" ||
+      item.typeId.trim().length === 0 ||
+      item.typeId.length > MAX_ITEM_TYPE_ID_LENGTH ||
+      !isSafeNonNegativeInteger(item.amount) ||
+      item.amount === 0 ||
+      !isSafeNonNegativeInteger(item.slot) ||
+      item.slot >= totalSlots
+    ) {
+      partial = true;
+      continue;
+    }
+
+    const existing = grouped.get(item.typeId);
+    const nextTotalItems = totalItems + item.amount;
+
+    if (!Number.isSafeInteger(nextTotalItems)) {
+      partial = true;
+      continue;
+    }
+
+    if (existing) {
+      const nextGroupAmount =
+        existing.totalAmount + item.amount;
+
+      const nextStackCount =
+        existing.stackCount + 1;
+
+      if (
+        !Number.isSafeInteger(nextGroupAmount) ||
+        !Number.isSafeInteger(nextStackCount)
+      ) {
+        partial = true;
+        continue;
+      }
+
+      existing.totalAmount = nextGroupAmount;
+      existing.stackCount = nextStackCount;
+      existing.slots.push(item.slot);
+    } else {
+      grouped.set(item.typeId, {
+        typeId: item.typeId,
+        totalAmount: item.amount,
+        stackCount: 1,
+        slots: [item.slot]
+      });
+    }
+
+    totalItems = nextTotalItems;
+  }
+
+  const items = Array.from(grouped.values())
+    .sort((a, b) => {
+      if (b.totalAmount !== a.totalAmount) {
+        return b.totalAmount - a.totalAmount;
+      }
+
+      return a.typeId.localeCompare(b.typeId);
+    })
+    .map((item) => ({
+      ...item,
+      slots: [...item.slots]
+    }));
+
+  return {
+    available: true,
+    partial,
+    truncated: snapshot.truncated === true,
+    totalSlots,
+    scannedSlots,
+    occupiedSlots,
+    emptySlots,
+    failedSlots,
+    uniqueItemTypes: items.length,
+    totalItems,
+    items
+  };
+}
+
+export function formatInventorySummary(
+  snapshot: PlayerInventorySnapshot,
+  maxVisibleItems = 8
+): string[] {
+  if (
+    !Number.isSafeInteger(maxVisibleItems) ||
+    maxVisibleItems < 0 ||
+    maxVisibleItems > MAX_VISIBLE_ITEMS_LIMIT
   ) {
     throw new RangeError(
-      "maxSlots must be a safe integer between 1 and 512."
+      "maxVisibleItems must be a safe integer between 0 and 128."
     );
   }
 
-  if (
-    typeof player !== "object" ||
-    player === null
-  ) {
-    return unavailableSnapshot();
+  const summary = summarizePlayerInventory(snapshot);
+
+  if (!summary.available) {
+    return [
+      "INVENTORY",
+      "Status: Unavailable"
+    ];
   }
 
-  const candidate = player as ComponentReader;
+  const lines = [
+    "INVENTORY",
+    `Occupied slots: ${summary.occupiedSlots}/${summary.totalSlots}`,
+    `Empty slots: ${summary.emptySlots}`,
+    `Failed slots: ${summary.failedSlots}`,
+    `Scanned slots: ${summary.scannedSlots}/${summary.totalSlots}`,
+    `Unique item types: ${summary.uniqueItemTypes}`,
+    `Total items: ${summary.totalItems}`,
+    `Inventory status: ${
+      summary.partial
+        ? "Partially available"
+        : "Available"
+    }`
+  ];
 
-  if (typeof candidate.getComponent !== "function") {
-    return unavailableSnapshot();
+  if (summary.items.length === 0) {
+    lines.push("Items: Empty");
+
+    if (summary.truncated) {
+      lines.push(
+        "Inventory scan reached its safety limit."
+      );
+    }
+
+    return lines;
   }
 
-  try {
-    const component = candidate.getComponent(
-      "minecraft:inventory"
+  lines.push("", "ITEM SUMMARY");
+
+  const visibleItems = summary.items.slice(
+    0,
+    maxVisibleItems
+  );
+
+  for (const item of visibleItems) {
+    lines.push(
+      `${item.typeId} x${item.totalAmount} (${item.stackCount} stacks)`
     );
-
-    if (
-      typeof component !== "object" ||
-      component === null
-    ) {
-      return unavailableSnapshot();
-    }
-
-    const inventoryComponent =
-      component as InventoryComponent;
-
-    const container = inventoryComponent.container;
-
-    if (
-      typeof container !== "object" ||
-      container === null
-    ) {
-      return unavailableSnapshot();
-    }
-
-    const inventory = container as InventoryContainer;
-    const size = inventory.size;
-
-    if (
-      typeof size !== "number" ||
-      !Number.isSafeInteger(size) ||
-      size < 0 ||
-      typeof inventory.getItem !== "function"
-    ) {
-      return unavailableSnapshot();
-    }
-
-    const scanLimit = Math.min(size, maxSlots);
-    const items: PlayerInventoryItem[] = [];
-
-    let scannedSlots = 0;
-    let occupiedSlots = 0;
-    let emptySlots = 0;
-    let failedSlots = 0;
-
-    for (let slot = 0; slot < scanLimit; slot++) {
-      scannedSlots++;
-
-      try {
-        const item = inventory.getItem(slot);
-
-        if (item === undefined || item === null) {
-          emptySlots++;
-          continue;
-        }
-
-        if (typeof item !== "object") {
-          failedSlots++;
-          continue;
-        }
-
-        const stack = item as ItemStackReader;
-
-        if (
-          typeof stack.typeId !== "string" ||
-          stack.typeId.trim().length === 0 ||
-          stack.typeId.length > 128 ||
-          typeof stack.amount !== "number" ||
-          !Number.isSafeInteger(stack.amount) ||
-          stack.amount <= 0
-        ) {
-          failedSlots++;
-          continue;
-        }
-
-        occupiedSlots++;
-
-        items.push({
-          slot,
-          typeId: stack.typeId,
-          amount: stack.amount
-        });
-      } catch {
-        failedSlots++;
-      }
-    }
-
-    const truncated = size > scanLimit;
-
-    return {
-      available: true,
-      partial: failedSlots > 0 || truncated,
-      truncated,
-      totalSlots: size,
-      scannedSlots,
-      occupiedSlots,
-      emptySlots,
-      failedSlots,
-      items
-    };
-  } catch {
-    return unavailableSnapshot();
   }
+
+  const hiddenItems =
+    summary.items.length - visibleItems.length;
+
+  if (hiddenItems > 0) {
+    lines.push(
+      `And ${hiddenItems} more item types.`
+    );
+  }
+
+  if (summary.truncated) {
+    lines.push(
+      "Inventory scan reached its safety limit."
+    );
+  }
+
+  return lines;
 }

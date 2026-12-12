@@ -7,6 +7,14 @@ import type {
   WorldEnvironmentSessionResult
 } from "./world-environment-session.js";
 
+import {
+  WorldEnvironmentQuery
+} from "./world-environment-query.js";
+
+import type {
+  WorldEnvironmentQueryResult
+} from "./world-environment-query.js";
+
 export interface WorldPlayerSpawnSignal {
   subscribe(callback: (event: unknown) => void): unknown;
 }
@@ -16,13 +24,19 @@ export type WorldEnvironmentPlayerProvider =
 
 export class WorldEnvironmentSessionRuntime {
   private readonly session: WorldEnvironmentSession;
+  private readonly query: WorldEnvironmentQuery;
   private started = false;
   private lastResult: WorldEnvironmentSessionResult | null = null;
 
   constructor(
-    session: WorldEnvironmentSession = new WorldEnvironmentSession()
+    session: WorldEnvironmentSession = new WorldEnvironmentSession(),
+    maxAgeMs: number = 30_000
   ) {
     this.session = session;
+    this.query = new WorldEnvironmentQuery(
+      session,
+      maxAgeMs
+    );
   }
 
   start(
@@ -63,6 +77,14 @@ export class WorldEnvironmentSessionRuntime {
       });
 
       this.started = true;
+
+      // Initial capture. The provider may return no player yet.
+      // A later playerSpawn event will refresh the snapshot.
+      this.capture(
+        worldSource,
+        () => providePlayer()
+      );
+
       return true;
     } catch {
       return false;
@@ -87,8 +109,18 @@ export class WorldEnvironmentSessionRuntime {
     return this.session.getLatest();
   }
 
+  readEnvironment(
+    now: number = Date.now()
+  ): WorldEnvironmentQueryResult {
+    return this.query.read(now);
+  }
+
   getLastResult(): WorldEnvironmentSessionResult | null {
     return this.lastResult;
+  }
+
+  getMaxAgeMs(): number {
+    return this.query.getMaxAgeMs();
   }
 
   isStarted(): boolean {

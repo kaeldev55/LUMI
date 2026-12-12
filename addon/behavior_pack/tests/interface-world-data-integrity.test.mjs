@@ -55,6 +55,7 @@ test("World screen handles missing player identity", async () => {
   });
 
   assert.match(body, /Gamertag: Unknown/);
+  assert.match(body, /Identity status: Unavailable/);
 });
 
 test("World screen rejects invalid player coordinates", async () => {
@@ -74,6 +75,7 @@ test("World screen rejects invalid player coordinates", async () => {
   });
 
   assert.match(body, /Coordinates: Unavailable/);
+  assert.match(body, /Position status: Unavailable/);
   assert.doesNotMatch(body, /X: NaN/);
   assert.doesNotMatch(body, /Y: Infinity/);
 });
@@ -95,6 +97,7 @@ test("World screen rejects invalid dimension identity", async () => {
   });
 
   assert.match(body, /Dimension: Unavailable/);
+  assert.match(body, /Dimension status: Unavailable/);
 });
 
 test("Unavailable player components are not presented as empty inventory", async () => {
@@ -115,7 +118,8 @@ test("Unavailable player components are not presented as empty inventory", async
 
   assert.match(body, /Health: Unavailable/);
   assert.match(body, /Hunger: Unavailable/);
-  assert.match(body, /Status: Unavailable/);
+  assert.match(body, /Vitals status: Unavailable/);
+  assert.match(body, /Inventory: Unavailable/);
   assert.doesNotMatch(body, /Items: Empty/);
 });
 
@@ -140,5 +144,6 @@ test("Valid world data remains visible when vitals are unavailable", async () =>
   assert.match(body, /Y: 70\.00/);
   assert.match(body, /Z: -8\.00/);
   assert.match(body, /Dimension: minecraft:overworld/);
-  assert.match(body, /Vitals status: Partially available/);
+  assert.match(body, /Vitals status: Unavailable/);
+  assert.match(body, /Overall data status: Partially available/);
 });

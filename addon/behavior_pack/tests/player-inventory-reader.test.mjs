@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -44,6 +45,7 @@ test("Reads inventory items and slot information", () => {
   assert.equal(result.scannedSlots, 36);
   assert.equal(result.occupiedSlots, 2);
   assert.equal(result.emptySlots, 34);
+  assert.equal(result.failedSlots, 0);
 
   assert.deepEqual(result.items, [
     {
@@ -60,27 +62,27 @@ test("Reads inventory items and slot information", () => {
 });
 
 test("Handles an empty inventory", () => {
-  const player = createPlayer({});
-
-  const result = readPlayerInventory(player);
+  const result = readPlayerInventory(
+    createPlayer({})
+  );
 
   assert.equal(result.available, true);
   assert.equal(result.occupiedSlots, 0);
   assert.equal(result.emptySlots, 36);
+  assert.equal(result.failedSlots, 0);
   assert.deepEqual(result.items, []);
 });
 
 test("Handles a missing inventory component", () => {
-  const player = {
+  const result = readPlayerInventory({
     getComponent() {
       return undefined;
     }
-  };
-
-  const result = readPlayerInventory(player);
+  });
 
   assert.equal(result.available, false);
   assert.equal(result.totalSlots, 0);
+  assert.equal(result.failedSlots, 0);
   assert.deepEqual(result.items, []);
 });
 
@@ -118,6 +120,7 @@ test("Rejects invalid item stacks safely", () => {
   assert.equal(result.available, true);
   assert.equal(result.partial, true);
   assert.equal(result.occupiedSlots, 1);
+  assert.equal(result.failedSlots, 2);
 
   assert.deepEqual(result.items, [
     {
@@ -129,19 +132,17 @@ test("Rejects invalid item stacks safely", () => {
 });
 
 test("Handles container access errors", () => {
-  const player = {
+  const result = readPlayerInventory({
     getComponent() {
       throw new Error("Inventory unavailable");
     }
-  };
-
-  const result = readPlayerInventory(player);
+  });
 
   assert.equal(result.available, false);
   assert.deepEqual(result.items, []);
 });
 
-test("Handles individual slot read errors", () => {
+test("Counts individual slot read errors", () => {
   const player = {
     getComponent() {
       return {
@@ -166,20 +167,24 @@ test("Handles individual slot read errors", () => {
 
   assert.equal(result.available, true);
   assert.equal(result.partial, true);
-  assert.equal(result.scannedSlots, 1);
+  assert.equal(result.scannedSlots, 2);
   assert.equal(result.occupiedSlots, 1);
+  assert.equal(result.emptySlots, 0);
+  assert.equal(result.failedSlots, 1);
 });
 
 test("Applies the inventory scan safety limit", () => {
-  const player = createPlayer({}, 200);
-
-  const result = readPlayerInventory(player, 36);
+  const result = readPlayerInventory(
+    createPlayer({}, 200),
+    36
+  );
 
   assert.equal(result.available, true);
   assert.equal(result.truncated, true);
   assert.equal(result.partial, true);
   assert.equal(result.totalSlots, 200);
   assert.equal(result.scannedSlots, 36);
+  assert.equal(result.failedSlots, 0);
 });
 
 test("Rejects invalid scan limits", () => {
@@ -194,4 +199,60 @@ test("Rejects invalid scan limits", () => {
     () => readPlayerInventory(player, 513),
     RangeError
   );
+
+  assert.throws(
+    () => readPlayerInventory(
+      player,
+      Number.MAX_SAFE_INTEGER + 1
+    ),
+    RangeError
+  );
+});
+
+test("Maintains slot accounting consistency", () => {
+  const player = {
+    getComponent() {
+      return {
+        container: {
+          size: 5,
+          getItem(slot) {
+            if (slot === 0) {
+              return {
+                typeId: "minecraft:diamond",
+                amount: 2
+              };
+            }
+
+            if (slot === 1) {
+              return null;
+            }
+
+            if (slot === 2) {
+              throw new Error("Slot read failed");
+            }
+
+            if (slot === 3) {
+              return "invalid";
+            }
+
+            return undefined;
+          }
+        }
+      };
+    }
+  };
+
+  const result = readPlayerInventory(player);
+
+  assert.equal(
+    result.scannedSlots,
+    result.occupiedSlots +
+    result.emptySlots +
+    result.failedSlots
+  );
+
+  assert.equal(result.scannedSlots, 5);
+  assert.equal(result.occupiedSlots, 1);
+  assert.equal(result.emptySlots, 2);
+  assert.equal(result.failedSlots, 2);
 });

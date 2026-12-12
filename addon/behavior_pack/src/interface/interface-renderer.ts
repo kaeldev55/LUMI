@@ -1,4 +1,3 @@
-
 import {
   InterfaceController
 } from "./interface-controller.js";
@@ -18,6 +17,10 @@ import {
 import {
   readPlayerVitals
 } from "./player-vitals-reader.js";
+
+import {
+  readPlayerInventory
+} from "./player-inventory-reader.js";
 
 import type {
   InterfaceScreen
@@ -89,6 +92,7 @@ type RenderAction =
 const MAX_TRANSITIONS = 12;
 const MAX_CHAT_PREVIEW = 6;
 const MAX_MESSAGE_PREVIEW_LENGTH = 180;
+const MAX_INVENTORY_PREVIEW = 8;
 
 const CHAT_HELP_TEXT = [
   "LUMI CHAT HELP",
@@ -376,12 +380,16 @@ export class InterfaceRenderer {
         "",
         "VITALS",
         "Health: Unavailable",
-        "Hunger: Unavailable"
+        "Hunger: Unavailable",
+        "",
+        "INVENTORY",
+        "Status: Unavailable"
       ].join("\n");
     }
 
     const data = player as RuntimePlayerData;
     const vitals = readPlayerVitals(player);
+    const inventory = readPlayerInventory(player);
 
     const name =
       typeof data.name === "string" &&
@@ -465,6 +473,14 @@ export class InterfaceRenderer {
           ? "Live data received"
           : "Partially available"
       }`,
+      ""
+    );
+
+    lines.push(
+      ...this.createInventoryPreview(inventory)
+    );
+
+    lines.push(
       "",
       `Data status: ${
         validPosition && validDimension
@@ -474,6 +490,63 @@ export class InterfaceRenderer {
     );
 
     return lines.join("\n");
+  }
+
+  private createInventoryPreview(
+    inventory: ReturnType<typeof readPlayerInventory>
+  ): string[] {
+    if (!inventory.available) {
+      return [
+        "INVENTORY",
+        "Status: Unavailable"
+      ];
+    }
+
+    const lines = [
+      "INVENTORY",
+      `Occupied slots: ${inventory.occupiedSlots}/${inventory.totalSlots}`,
+      `Empty slots: ${inventory.emptySlots}`,
+      `Inventory status: ${
+        inventory.partial
+          ? "Partially available"
+          : "Available"
+      }`
+    ];
+
+    if (inventory.items.length === 0) {
+      lines.push("Items: Empty");
+      return lines;
+    }
+
+    lines.push("ITEMS");
+
+    const visibleItems = inventory.items.slice(
+      0,
+      MAX_INVENTORY_PREVIEW
+    );
+
+    for (const item of visibleItems) {
+      lines.push(
+        `Slot ${item.slot}: ${item.typeId} x${item.amount}`
+      );
+    }
+
+    const hiddenItems =
+      inventory.items.length - visibleItems.length;
+
+    if (hiddenItems > 0) {
+      lines.push(
+        `And ${hiddenItems} more item stacks.`
+      );
+    }
+
+    if (inventory.truncated) {
+      lines.push(
+        "Inventory scan reached its safety limit."
+      );
+    }
+
+    return lines;
   }
 
   private createChatPreview(

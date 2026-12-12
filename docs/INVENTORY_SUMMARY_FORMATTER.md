@@ -1,7 +1,7 @@
 # Inventory Summary Formatter
 
-**Version:** 0.4.0  
-**Phase:** 15C.9I  
+**Version:** 0.5.0  
+**Phase:** 15C.9J  
 **Module:** LUMI Interface
 
 ---
@@ -10,47 +10,26 @@
 
 Inventory Summary Formatter converts player inventory snapshots into structured and readable summaries.
 
-The formatter is read-only. It does not modify inventory contents or perform gameplay actions.
+The formatter is read-only and does not modify inventory contents.
 
 ## 2. Features
 
-- Groups identical Minecraft item types.
-- Calculates total amount per item type.
+- Groups identical item types.
+- Calculates total item amounts.
 - Counts item stacks.
-- Tracks original inventory slot positions.
+- Tracks inventory slot positions.
 - Sorts item types by total amount.
 - Limits visible item types.
-- Preserves partial and truncated states.
+- Preserves partial inventory status.
 - Tracks failed inventory slots.
-- Validates inventory slot accounting.
+- Validates slot accounting.
 - Detects duplicate slot identities.
-- Rejects entries outside the scanned slot range.
-- Validates occupied slot and item entry consistency.
-- Handles unavailable inventory data.
-- Rejects unsafe numeric values.
-- Handles malformed item entries.
+- Validates scanned slot boundaries.
+- Validates truncation metadata.
+- Handles malformed entries.
+- Prevents unsafe numeric aggregation.
 
-## 3. Inventory Summary Data
-
-The summary exposes:
-
-- `totalSlots`
-- `scannedSlots`
-- `occupiedSlots`
-- `emptySlots`
-- `failedSlots`
-- `uniqueItemTypes`
-- `totalItems`
-- `items`
-
-Each summarized item contains:
-
-- `typeId`
-- `totalAmount`
-- `stackCount`
-- `slots`
-
-## 4. Slot Accounting
+## 3. Slot Accounting
 
 The formatter validates:
 
@@ -60,95 +39,83 @@ It also validates:
 
 `scannedSlots <= totalSlots`
 
-Failed slots represent slots that could not be read or validated. They must not be counted as empty slots.
+All counters must be safe non-negative integers.
 
-## 5. Slot Identity Validation
+## 4. Truncation Validation
 
-Every item entry must reference a unique slot.
+The expected truncation state is:
 
-The formatter checks that:
+`truncated = totalSlots > scannedSlots`
 
-- Slot values are safe non-negative integers.
-- Slot values are below `scannedSlots`.
-- No two item entries use the same slot.
-- Valid item entry count matches `occupiedSlots`.
+A mismatch marks the inventory summary as partial.
 
-Invalid or duplicate entries are skipped and mark the summary as partially available.
+The formatter derives its returned truncation state from validated counters rather than blindly trusting the input flag.
+
+## 5. Slot Identity
+
+Every valid item entry must:
+
+- Have a safe non-negative slot number.
+- Reference a slot below `scannedSlots`.
+- Use a unique slot identity.
+- Have a valid item type ID.
+- Have a positive safe integer amount.
+
+The valid item entry count must match `occupiedSlots`.
+
+Invalid entries are skipped and mark the summary as partial.
 
 ## 6. Main Functions
 
 ### summarizePlayerInventory(snapshot)
 
-Creates a structured inventory summary.
+Creates a validated inventory summary.
 
 ### formatInventorySummary(snapshot, maxVisibleItems)
 
-Creates formatted text lines for the LUMI interface.
+Creates formatted text lines for the interface.
 
 Default visible item limit: 8.
 
 Maximum visible item limit: 128.
 
-## 7. Data Validation
+## 7. Safety
 
-The formatter validates:
+- Read-only inventory processing.
+- No gameplay modification.
+- No arbitrary item execution.
+- Safe numeric aggregation.
+- Duplicate slot rejection.
+- Invalid metadata detection.
+- Truncation consistency validation.
+- Partial data preservation.
 
-- Item type ID.
-- Item amount.
-- Inventory slot.
-- Inventory metadata.
-- Slot accounting counters.
-- Slot identity uniqueness.
-- Occupied item entry count.
-- Display limit.
-
-Numeric values must be safe integers.
-
-Item type IDs must not exceed 128 characters.
-
-## 8. Safety
-
-- Does not modify inventory contents.
-- Does not execute inventory operations.
-- Does not expose arbitrary item objects.
-- Prevents unsafe numeric aggregation.
-- Rejects invalid slot identities.
-- Rejects duplicate slot entries.
-- Handles malformed entries without terminating the formatter.
-- Preserves unavailable inventory status.
-- Distinguishes failed slots from empty slots.
-
-## 9. Tests
+## 8. Tests
 
 Test file:
 
 `addon/behavior_pack/tests/inventory-summary-formatter.test.mjs`
 
-Coverage:
+Coverage includes:
 
-- Stack grouping.
-- Item sorting.
+- Item grouping and sorting.
 - Unavailable inventory.
 - Partial inventory.
 - Truncated inventory.
 - Display limits.
-- Empty inventory.
-- Unsafe numeric values.
+- Unsafe amounts.
 - Invalid item IDs.
-- Invalid inventory slots.
-- Malformed item entries.
-- Invalid snapshot metadata.
+- Invalid slot positions.
+- Duplicate slot identities.
+- Inconsistent counters.
+- Truncation flag mismatch.
+- Malformed entries.
 - Failed slot tracking.
-- Inconsistent slot accounting.
-- Scanned slot boundary validation.
-- Duplicate slot identity rejection.
-- Occupied slot and item entry consistency.
+- Occupied slot consistency.
 
-## 10. Scope
+## 9. Scope
 
-This module is a read-only presentation utility.
-
-It does not provide:
+This module does not provide:
 
 - Item movement.
 - Item deletion.
@@ -156,6 +123,6 @@ It does not provide:
 - Inventory modification.
 - Persistent inventory storage.
 
-## 11. Commit
+## 10. Commit
 
-`fix(interface): validate inventory slot identities`
+`fix(interface): validate inventory snapshot consistency`

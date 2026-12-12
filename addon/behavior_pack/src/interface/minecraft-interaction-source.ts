@@ -34,6 +34,21 @@ export class MinecraftPlayerInteractionSource
     signal: ScriptEventSignalLike,
     commandId = "lumi:open"
   ) {
+    if (
+      !signal ||
+      typeof signal.subscribe !== "function" ||
+      typeof signal.unsubscribe !== "function"
+    ) {
+      throw new Error("Invalid script event signal.");
+    }
+
+    if (
+      typeof commandId !== "string" ||
+      commandId.trim().length === 0
+    ) {
+      throw new Error("Invalid script event command ID.");
+    }
+
     this.signal = signal;
     this.commandId = commandId.trim().toLowerCase();
   }
@@ -41,10 +56,15 @@ export class MinecraftPlayerInteractionSource
   subscribe(
     listener: PlayerInteractionListener
   ): () => void {
+    if (typeof listener !== "function") {
+      throw new Error("Interaction listener must be a function.");
+    }
+
     const callback: ScriptEventCallback = event => {
       if (
-        event.id.trim().toLowerCase() !==
-        this.commandId
+        !event ||
+        typeof event.id !== "string" ||
+        event.id.trim().toLowerCase() !== this.commandId
       ) {
         return;
       }
@@ -53,6 +73,7 @@ export class MinecraftPlayerInteractionSource
 
       if (
         !entity ||
+        typeof entity !== "object" ||
         entity.typeId !== "minecraft:player"
       ) {
         return;
@@ -63,7 +84,14 @@ export class MinecraftPlayerInteractionSource
 
     this.signal.subscribe(callback);
 
+    let subscribed = true;
+
     return () => {
+      if (!subscribed) {
+        return;
+      }
+
+      subscribed = false;
       this.signal.unsubscribe(callback);
     };
   }

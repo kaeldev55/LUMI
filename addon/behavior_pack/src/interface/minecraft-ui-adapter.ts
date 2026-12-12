@@ -57,6 +57,24 @@ export class MinecraftUIDialogAdapter
   private readonly factory: MinecraftUIFactory;
 
   constructor(factory: MinecraftUIFactory) {
+    if (
+      !factory ||
+      typeof factory.createActionForm !== "function"
+    ) {
+      throw new Error(
+        "Minecraft action form factory is required."
+      );
+    }
+
+    if (
+      factory.createModalForm !== undefined &&
+      typeof factory.createModalForm !== "function"
+    ) {
+      throw new Error(
+        "Minecraft modal form factory must be a function."
+      );
+    }
+
     this.factory = factory;
   }
 
@@ -65,6 +83,13 @@ export class MinecraftUIDialogAdapter
     definition: DialogFormDefinition
   ): Promise<DialogFormResponse> {
     this.validateDefinition(definition);
+
+    if (
+      typeof player !== "object" ||
+      player === null
+    ) {
+      throw new Error("Invalid Minecraft player.");
+    }
 
     if (definition.textInput) {
       return this.showTextInput(
@@ -93,6 +118,15 @@ export class MinecraftUIDialogAdapter
     }
 
     const response = await form.show(player);
+
+    if (
+      !response ||
+      typeof response.canceled !== "boolean"
+    ) {
+      throw new Error(
+        "Minecraft returned an invalid action form response."
+      );
+    }
 
     if (response.canceled) {
       return {
@@ -142,13 +176,28 @@ export class MinecraftUIDialogAdapter
       .submitButton(input.submitLabel)
       .show(player);
 
+    if (
+      !response ||
+      typeof response.canceled !== "boolean"
+    ) {
+      throw new Error(
+        "Minecraft returned an invalid modal form response."
+      );
+    }
+
     if (response.canceled) {
       return {
         canceled: true
       };
     }
 
-    const value = response.formValues?.[0];
+    if (!Array.isArray(response.formValues)) {
+      throw new Error(
+        "Minecraft returned invalid modal form values."
+      );
+    }
+
+    const value = response.formValues[0];
 
     return {
       canceled: false,

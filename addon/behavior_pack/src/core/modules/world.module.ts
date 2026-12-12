@@ -1,4 +1,3 @@
-
 import type { LumiModule } from "../module-registry.js";
 
 import { WorldRuntimeAdapter } from "../../world/world-runtime-adapter.js";
@@ -8,7 +7,7 @@ import { lumiLogger } from "../logger.js";
 
 type WorldAdapter = Pick<
   WorldRuntimeAdapter,
-  "isAvailable" | "read"
+  "hasSource" | "isRuntimeVerified" | "read"
 >;
 
 type WorldCapabilitySink = Pick<
@@ -30,11 +29,11 @@ export function createWorldModule(
     id: "world",
 
     initialize(): void {
-      if (!adapter.isAvailable()) {
+      if (!adapter.hasSource()) {
         capabilities.update(
           "world.read",
           "unverified",
-          "No verified Minecraft world data source is connected."
+          "No world environment source is connected."
         );
 
         logger.warn(
@@ -51,7 +50,7 @@ export function createWorldModule(
         capabilities.update(
           "world.read",
           "unverified",
-          "An injected world source exists, but runtime integration is not verified."
+          `World source could not provide valid data: ${result.error}.`
         );
 
         logger.warn(
@@ -62,20 +61,30 @@ export function createWorldModule(
         return;
       }
 
+      if (!adapter.isRuntimeVerified()) {
+        capabilities.update(
+          "world.read",
+          "unverified",
+          "An injected world source returned data, but Minecraft runtime integration is not verified."
+        );
+
+        logger.info(
+          "world",
+          `Unverified world snapshot received for ${result.snapshot.environment.dimensionId}.`
+        );
+
+        return;
+      }
+
       capabilities.update(
         "world.read",
-        "unverified",
-        "World snapshot service is available through an injected source; Minecraft runtime integration is not verified."
+        "available",
+        "Verified Minecraft world environment source is connected."
       );
 
       logger.info(
         "world",
-        `Injected world snapshot received for ${result.snapshot.environment.dimensionId}.`
-      );
-
-      console.info(
-        "[LUMI] World Environment Snapshot:",
-        JSON.stringify(result.snapshot)
+        `Verified world snapshot received for ${result.snapshot.environment.dimensionId}.`
       );
     }
   };

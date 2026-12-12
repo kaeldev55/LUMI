@@ -1,8 +1,8 @@
 # World Availability UI State Matrix
 
-Version: 0.1.0
+Version: 0.2.0
 Phase: 15C.10J
-Status: Implemented
+Status: Corrected
 
 ## Purpose
 
@@ -11,7 +11,7 @@ states across combinations of player data availability.
 
 ## Data Categories
 
-The matrix covers:
+The matrix covers six boolean inputs:
 
 - Player identity
 - Player position
@@ -20,12 +20,11 @@ The matrix covers:
 - Player hunger
 - Player inventory
 
+These inputs produce 64 possible combinations.
+
 ## Test Coverage
 
-The test evaluates all 64 combinations of the six boolean
-availability inputs.
-
-It verifies:
+The test verifies:
 
 - Identity status
 - Position status
@@ -45,8 +44,19 @@ It verifies:
 ### Overall Availability
 
 - Every category available: Available
-- At least one category available: Partially available
-- No categories available: Unavailable
+- At least one category available or partial: Partially available
+- Every category unavailable: Unavailable
+
+A partially available category must not be treated as fully
+available when calculating the overall state.
+
+## Failure Correction
+
+The initial matrix incorrectly treated partially available
+vitals as fully available.
+
+The expected overall-state calculation now preserves the
+three-state availability model.
 
 ## Runtime Boundary
 
@@ -63,4 +73,4 @@ on every Minecraft Bedrock platform.
 
 ## Commit
 
-`test(interface): verify world availability UI state matrix`
+`fix(interface): correct world availability state matrix`

@@ -1,3 +1,4 @@
+
 import type {
   PlayerInventorySnapshot
 } from "./player-inventory-reader.js";
@@ -21,22 +22,73 @@ export interface InventorySummary {
   items: InventorySummaryItem[];
 }
 
+const MAX_ITEM_TYPE_ID_LENGTH = 128;
+const MAX_VISIBLE_ITEMS_LIMIT = 128;
+
+function isSafeNonNegativeInteger(
+  value: unknown
+): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  );
+}
+
+function unavailableSummary(): InventorySummary {
+  return {
+    available: false,
+    partial: false,
+    truncated: false,
+    totalSlots: 0,
+    occupiedSlots: 0,
+    emptySlots: 0,
+    uniqueItemTypes: 0,
+    totalItems: 0,
+    items: []
+  };
+}
+
 export function summarizePlayerInventory(
   snapshot: PlayerInventorySnapshot
 ): InventorySummary {
-  if (!snapshot.available) {
-    return {
-      available: false,
-      partial: false,
-      truncated: false,
-      totalSlots: 0,
-      occupiedSlots: 0,
-      emptySlots: 0,
-      uniqueItemTypes: 0,
-      totalItems: 0,
-      items: []
-    };
+  if (
+    typeof snapshot !== "object" ||
+    snapshot === null ||
+    snapshot.available !== true
+  ) {
+    return unavailableSummary();
   }
+
+  const totalSlots = isSafeNonNegativeInteger(
+    snapshot.totalSlots
+  )
+    ? snapshot.totalSlots
+    : 0;
+
+  const occupiedSlots = isSafeNonNegativeInteger(
+    snapshot.occupiedSlots
+  )
+    ? snapshot.occupiedSlots
+    : 0;
+
+  const emptySlots = isSafeNonNegativeInteger(
+    snapshot.emptySlots
+  )
+    ? snapshot.emptySlots
+    : 0;
+
+  const metadataInvalid =
+    !isSafeNonNegativeInteger(snapshot.totalSlots) ||
+    !isSafeNonNegativeInteger(snapshot.occupiedSlots) ||
+    !isSafeNonNegativeInteger(snapshot.emptySlots) ||
+    typeof snapshot.partial !== "boolean" ||
+    typeof snapshot.truncated !== "boolean" ||
+    !Array.isArray(snapshot.items);
+
+  const sourceItems = Array.isArray(snapshot.items)
+    ? snapshot.items
+    : [];
 
   const grouped = new Map<
     string,
@@ -44,36 +96,67 @@ export function summarizePlayerInventory(
   >();
 
   let totalItems = 0;
+  let partial = metadataInvalid || snapshot.partial === true;
 
-  for (const item of snapshot.items) {
+  for (const item of sourceItems) {
+    if (
+      typeof item !== "object" ||
+      item === null
+    ) {
+      partial = true;
+      continue;
+    }
+
     if (
       typeof item.typeId !== "string" ||
       item.typeId.trim().length === 0 ||
-      !Number.isInteger(item.amount) ||
-      item.amount <= 0 ||
-      !Number.isInteger(item.slot) ||
-      item.slot < 0
+      item.typeId.length > MAX_ITEM_TYPE_ID_LENGTH ||
+      !isSafeNonNegativeInteger(item.amount) ||
+      item.amount === 0 ||
+      !isSafeNonNegativeInteger(item.slot) ||
+      item.slot >= totalSlots
     ) {
+      partial = true;
       continue;
     }
-
-    totalItems += item.amount;
 
     const existing = grouped.get(item.typeId);
 
-    if (existing) {
-      existing.totalAmount += item.amount;
-      existing.stackCount++;
-      existing.slots.push(item.slot);
+    const nextTotalItems = totalItems + item.amount;
+
+    if (!Number.isSafeInteger(nextTotalItems)) {
+      partial = true;
       continue;
     }
 
-    grouped.set(item.typeId, {
-      typeId: item.typeId,
-      totalAmount: item.amount,
-      stackCount: 1,
-      slots: [item.slot]
-    });
+    if (existing) {
+      const nextGroupAmount =
+        existing.totalAmount + item.amount;
+
+      const nextStackCount =
+        existing.stackCount + 1;
+
+      if (
+        !Number.isSafeInteger(nextGroupAmount) ||
+        !Number.isSafeInteger(nextStackCount)
+      ) {
+        partial = true;
+        continue;
+      }
+
+      existing.totalAmount = nextGroupAmount;
+      existing.stackCount = nextStackCount;
+      existing.slots.push(item.slot);
+    } else {
+      grouped.set(item.typeId, {
+        typeId: item.typeId,
+        totalAmount: item.amount,
+        stackCount: 1,
+        slots: [item.slot]
+      });
+    }
+
+    totalItems = nextTotalItems;
   }
 
   const items = Array.from(grouped.values())
@@ -91,11 +174,11 @@ export function summarizePlayerInventory(
 
   return {
     available: true,
-    partial: snapshot.partial,
-    truncated: snapshot.truncated,
-    totalSlots: snapshot.totalSlots,
-    occupiedSlots: snapshot.occupiedSlots,
-    emptySlots: snapshot.emptySlots,
+    partial,
+    truncated: snapshot.truncated === true,
+    totalSlots,
+    occupiedSlots,
+    emptySlots,
     uniqueItemTypes: items.length,
     totalItems,
     items
@@ -107,12 +190,12 @@ export function formatInventorySummary(
   maxVisibleItems = 8
 ): string[] {
   if (
-    !Number.isInteger(maxVisibleItems) ||
+    !Number.isSafeInteger(maxVisibleItems) ||
     maxVisibleItems < 0 ||
-    maxVisibleItems > 128
+    maxVisibleItems > MAX_VISIBLE_ITEMS_LIMIT
   ) {
     throw new RangeError(
-      "maxVisibleItems must be an integer between 0 and 128."
+      "maxVisibleItems must be a safe integer between 0 and 128."
     );
   }
 
@@ -140,6 +223,13 @@ export function formatInventorySummary(
 
   if (summary.items.length === 0) {
     lines.push("Items: Empty");
+
+    if (summary.truncated) {
+      lines.push(
+        "Inventory scan reached its safety limit."
+      );
+    }
+
     return lines;
   }
 

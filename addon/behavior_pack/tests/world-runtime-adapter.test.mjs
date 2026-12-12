@@ -1,4 +1,3 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -17,9 +16,11 @@ const validEnvironment = {
   }
 };
 
-test("Reports unavailable when no runtime source exists", () => {
+test("Reports no source when no runtime source exists", () => {
   const adapter = new WorldRuntimeAdapter();
 
+  assert.equal(adapter.hasSource(), false);
+  assert.equal(adapter.isRuntimeVerified(), false);
   assert.equal(adapter.isAvailable(), false);
 
   assert.deepEqual(adapter.read(), {
@@ -28,16 +29,18 @@ test("Reports unavailable when no runtime source exists", () => {
   });
 });
 
-test("Reports available when a runtime source is provided", () => {
+test("Injected source does not count as verified runtime", () => {
   const adapter = new WorldRuntimeAdapter(
     () => validEnvironment,
     () => 100
   );
 
-  assert.equal(adapter.isAvailable(), true);
+  assert.equal(adapter.hasSource(), true);
+  assert.equal(adapter.isRuntimeVerified(), false);
+  assert.equal(adapter.isAvailable(), false);
 });
 
-test("Reads a valid environment snapshot", () => {
+test("Reads a valid injected environment snapshot", () => {
   const adapter = new WorldRuntimeAdapter(
     () => validEnvironment,
     () => 1700000000000
@@ -52,6 +55,7 @@ test("Reads a valid environment snapshot", () => {
       result.snapshot.environment.dimensionId,
       "minecraft:overworld"
     );
+
     assert.equal(result.snapshot.capturedAt, 1700000000000);
   }
 });
@@ -60,6 +64,9 @@ test("Preserves runtime source failures", () => {
   const adapter = new WorldRuntimeAdapter(() => {
     throw new Error("Runtime unavailable");
   });
+
+  assert.equal(adapter.hasSource(), true);
+  assert.equal(adapter.isAvailable(), false);
 
   assert.deepEqual(adapter.read(), {
     success: false,
@@ -92,4 +99,35 @@ test("Rejects an invalid runtime clock", () => {
     success: false,
     error: "invalid-world-data"
   });
+});
+
+test("Rejects invalid source constructor arguments", () => {
+  assert.throws(
+    () => new WorldRuntimeAdapter("invalid"),
+    /Invalid world runtime source/
+  );
+});
+
+test("Rejects invalid clock constructor arguments", () => {
+  assert.throws(
+    () => new WorldRuntimeAdapter(
+      () => validEnvironment,
+      "invalid"
+    ),
+    /Invalid world runtime clock/
+  );
+});
+
+test("Repeated reads preserve source availability state", () => {
+  const adapter = new WorldRuntimeAdapter(
+    () => validEnvironment,
+    () => 100
+  );
+
+  adapter.read();
+  adapter.read();
+
+  assert.equal(adapter.hasSource(), true);
+  assert.equal(adapter.isRuntimeVerified(), false);
+  assert.equal(adapter.isAvailable(), false);
 });
